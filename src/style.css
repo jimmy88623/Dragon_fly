@@ -1,11 +1,24 @@
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #9fd3ea; }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden; background: #9fd3ea;
+  overscroll-behavior: none; touch-action: none;
+  -webkit-user-select: none; user-select: none;
+}
 body { font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif; color: #1f2d36; }
 canvas { display: block; }
 
+/* 安全區域（瀏海、底部手勢列） */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
 #hud { position: fixed; inset: 0; pointer-events: none; }
 .panel {
-  position: absolute; top: 20px; left: 20px; width: 220px; padding: 14px 16px;
+  position: absolute; top: calc(20px + var(--safe-top)); left: calc(20px + var(--safe-left));
+  width: 220px; padding: 14px 16px;
   background: rgba(255, 255, 255, 0.85); border-radius: 12px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
 }
@@ -15,21 +28,73 @@ canvas { display: block; }
 .row { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; }
 
 .hint {
-  position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%);
-  padding: 8px 16px; background: rgba(31, 45, 54, 0.8); color: #fff;
-  border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity 0.2s;
+  position: absolute; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+  max-width: 90vw; padding: 8px 16px; background: rgba(31, 45, 54, 0.8); color: #fff;
+  border-radius: 20px; font-size: 14px; white-space: nowrap; opacity: 0; transition: opacity 0.2s;
 }
 .hint.show { opacity: 1; }
 .help {
-  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
   font-size: 12px; color: rgba(31, 45, 54, 0.7);
 }
 
 .banner {
   position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
-  padding: 20px 36px; background: rgba(255, 255, 255, 0.92); border-radius: 16px;
+  max-width: 90vw; padding: 20px 36px; background: rgba(255, 255, 255, 0.92); border-radius: 16px;
   font-size: 24px; font-weight: 700; text-align: center;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
 }
 .banner small { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; color: #5b6b74; }
 .hidden { display: none; }
+
+/* ---------- 觸控操作 ---------- */
+#touch-controls { display: none; }
+body.touch #touch-controls { display: block; }
+body.touch .help { display: none; }
+body.touch .hint { bottom: calc(190px + var(--safe-bottom)); }
+
+#stick-base {
+  position: fixed; left: calc(28px + var(--safe-left)); bottom: calc(28px + var(--safe-bottom));
+  width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35); border: 2px solid rgba(255, 255, 255, 0.7);
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none;
+}
+#stick-knob {
+  width: 60px; height: 60px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+.btn {
+  position: fixed; right: calc(28px + var(--safe-right)); bottom: calc(40px + var(--safe-bottom));
+  width: 96px; height: 96px; border-radius: 50%; border: none;
+  font: 700 18px "Noto Sans TC", system-ui, sans-serif; color: #fff;
+  background: rgba(31, 45, 54, 0.45); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  transition: background 0.15s, transform 0.08s;
+  touch-action: none;
+}
+.btn.ready { background: #f08a4b; }
+.btn.pressed { transform: scale(0.92); }
+.btn.small {
+  width: 52px; height: 52px; font-size: 22px;
+  bottom: calc(150px + var(--safe-bottom)); right: calc(50px + var(--safe-right));
+  background: rgba(255, 255, 255, 0.75); color: #1f2d36;
+}
+
+/* 小螢幕：縮小資訊面板 */
+@media (max-width: 600px) {
+  .panel { width: 160px; padding: 10px 12px; top: calc(12px + var(--safe-top)); left: calc(12px + var(--safe-left)); }
+  .banner { font-size: 20px; padding: 16px 24px; }
+}
+/* 橫向手機：高度很矮時，控制元件縮小 */
+@media (max-height: 450px) {
+  .panel { width: 160px; padding: 8px 12px; top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); }
+  .label { font-size: 12px; margin-bottom: 4px; }
+  .row { margin-top: 6px; font-size: 12px; }
+  #stick-base { width: 110px; height: 110px; left: calc(20px + var(--safe-left)); bottom: calc(16px + var(--safe-bottom)); }
+  #stick-knob { width: 48px; height: 48px; }
+  .btn { width: 80px; height: 80px; bottom: calc(20px + var(--safe-bottom)); font-size: 16px; }
+  .btn.small { width: 44px; height: 44px; bottom: calc(110px + var(--safe-bottom)); right: calc(46px + var(--safe-right)); }
+  body.touch .hint { bottom: calc(16px + var(--safe-bottom)); }
+}

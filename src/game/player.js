@@ -3,7 +3,7 @@ import { loadModel, toonMaterial } from './models.js';
 import { ISLAND_RADIUS } from './world.js';
 
 const SPEED = 6;
-const CAMERA_OFFSET = new THREE.Vector3(0, 7, 10);
+export const CAMERA_OFFSET = new THREE.Vector3(0, 7, 10);
 
 export class Player {
   constructor(scene) {

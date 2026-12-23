@@ -87,11 +87,22 @@ npm run check:assets   # 檢查模型面數、命名、貼圖尺寸
 
 ## 操作
 
-| 按鍵 | 動作 |
-|---|---|
-| W A S D／方向鍵 | 移動 |
-| E | 餵食（靠近幼龍且有果實時） |
-| R | 重新開始 |
+| 電腦 | 手機 | 動作 |
+|---|---|---|
+| W A S D／方向鍵 | 左下虛擬搖桿 | 移動 |
+| E | 右下「餵食」按鈕（可餵食時會亮橘色） | 餵食 |
+| R | ↻ 按鈕 | 重新開始 |
+
+## 用手機玩
+
+**同一個 Wi-Fi 測試**：電腦執行 `npm run dev`，用手機打開終端機顯示的 `Network: http://192.168.x.x:5173`。Windows 跳出防火牆提示時請按「允許」。
+
+**發布到網路（GitHub Pages）**：
+1. 到 GitHub repo 的 **Settings → Pages**，Source 選 **GitHub Actions**
+2. 之後每次 `git push` 到 main，就會自動建置並發布（可在 **Actions** 分頁看進度）
+3. 網址為 `https://<你的帳號>.github.io/<repo 名稱>/`
+
+> 免費帳號只有 **Public** repo 能使用 GitHub Pages；Private repo 需要付費方案。
 
 ## 素材授權
 

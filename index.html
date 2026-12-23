@@ -2,9 +2,12 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#9fd3ea" />
   <title>Dragon Rider — 馴龍小遊戲</title>
-  <link rel="stylesheet" href="/src/style.css" />
+  <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
   <div id="hud">
@@ -16,7 +19,14 @@
     <div id="hint" class="hint"></div>
     <div class="help">WASD 移動 · E 餵食 · R 重新開始</div>
   </div>
+
+  <div id="touch-controls">
+    <div id="stick-base"><div id="stick-knob"></div></div>
+    <button id="btn-restart" class="btn small" aria-label="重新開始">↻</button>
+    <button id="btn-feed" class="btn" aria-label="餵食">餵食</button>
+  </div>
+
   <div id="banner" class="banner hidden"></div>
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
