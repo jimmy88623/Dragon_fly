@@ -1,0 +1,445 @@
+From 9572f1a84d91ead14f57ff8240d135b92883a10d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 17:36:09 +0800
+Subject: [PATCH] Add mobile touch controls and GitHub Pages deployment
+
+---
+ .github/workflows/deploy.yml | 42 +++++++++++++++++++
+ README.md                    | 21 +++++++---
+ docs/game-design.md          | 12 +++---
+ index.html                   | 16 +++++--
+ src/game/player.js           |  2 +-
+ src/game/touch.js            | 79 +++++++++++++++++++++++++++++++++++
+ src/main.js                  | 27 ++++++++----
+ src/style.css                | 81 ++++++++++++++++++++++++++++++++----
+ 8 files changed, 251 insertions(+), 29 deletions(-)
+ create mode 100644 .github/workflows/deploy.yml
+ create mode 100644 src/game/touch.js
+
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+new file mode 100644
+index 0000000..992ac79
+--- /dev/null
++++ b/.github/workflows/deploy.yml
+@@ -0,0 +1,42 @@
++# 推送到 main 時自動建置並發布到 GitHub Pages
++name: Deploy to GitHub Pages
++
++on:
++  push:
++    branches: [main]
++  workflow_dispatch:
++
++permissions:
++  contents: read
++  pages: write
++  id-token: write
++
++concurrency:
++  group: pages
++  cancel-in-progress: true
++
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 22
++          cache: npm
++      - run: npm ci
++      - run: npm run build
++      - uses: actions/configure-pages@v5
++      - uses: actions/upload-pages-artifact@v3
++        with:
++          path: dist
++
++  deploy:
++    needs: build
++    runs-on: ubuntu-latest
++    environment:
++      name: github-pages
++      url: ${{ steps.deployment.outputs.page_url }}
++    steps:
++      - id: deployment
++        uses: actions/deploy-pages@v4
+diff --git a/README.md b/README.md
+index fba00cd..396b490 100644
+--- a/README.md
++++ b/README.md
+@@ -87,11 +87,22 @@ npm run check:assets   # 檢查模型面數、命名、貼圖尺寸
+ 
+ ## 操作
+ 
+-| 按鍵 | 動作 |
+-|---|---|
+-| W A S D／方向鍵 | 移動 |
+-| E | 餵食（靠近幼龍且有果實時） |
+-| R | 重新開始 |
++| 電腦 | 手機 | 動作 |
++|---|---|---|
++| W A S D／方向鍵 | 左下虛擬搖桿 | 移動 |
++| E | 右下「餵食」按鈕（可餵食時會亮橘色） | 餵食 |
++| R | ↻ 按鈕 | 重新開始 |
++
++## 用手機玩
++
++**同一個 Wi-Fi 測試**：電腦執行 `npm run dev`，用手機打開終端機顯示的 `Network: http://192.168.x.x:5173`。Windows 跳出防火牆提示時請按「允許」。
++
++**發布到網路（GitHub Pages）**：
++1. 到 GitHub repo 的 **Settings → Pages**，Source 選 **GitHub Actions**
++2. 之後每次 `git push` 到 main，就會自動建置並發布（可在 **Actions** 分頁看進度）
++3. 網址為 `https://<你的帳號>.github.io/<repo 名稱>/`
++
++> 免費帳號只有 **Public** repo 能使用 GitHub Pages；Private repo 需要付費方案。
+ 
+ ## 素材授權
+ 
+diff --git a/docs/game-design.md b/docs/game-design.md
+index 76f5565..852df92 100644
+--- a/docs/game-design.md
++++ b/docs/game-design.md
+@@ -12,11 +12,13 @@
+ 4. 靠太近又沒帶食物時，幼龍會後退（信任值不變）
+ 
+ ## 操作
+-| 按鍵 | 動作 |
+-|---|---|
+-| W A S D / 方向鍵 | 移動 |
+-| E | 餵食（靠近幼龍、身上有果實時） |
+-| R | 重新開始 |
++| 電腦 | 手機 | 動作 |
++|---|---|---|
++| W A S D / 方向鍵 | 虛擬搖桿 | 移動 |
++| E | 「餵食」按鈕 | 餵食（靠近幼龍、身上有果實時） |
++| R | ↻ 按鈕 | 重新開始 |
++
++手機支援直式與橫式；觸控控制只在觸控裝置顯示。
+ 
+ ## 數值
+ | 項目 | 數值 |
+diff --git a/index.html b/index.html
+index 80cc71f..88e3f64 100644
+--- a/index.html
++++ b/index.html
+@@ -2,9 +2,12 @@
+ <html lang="zh-Hant">
+ <head>
+   <meta charset="UTF-8" />
+-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
++  <meta name="mobile-web-app-capable" content="yes" />
++  <meta name="apple-mobile-web-app-capable" content="yes" />
++  <meta name="theme-color" content="#9fd3ea" />
+   <title>Dragon Rider — 馴龍小遊戲</title>
+-  <link rel="stylesheet" href="/src/style.css" />
++  <link rel="stylesheet" href="./src/style.css" />
+ </head>
+ <body>
+   <div id="hud">
+@@ -16,7 +19,14 @@
+     <div id="hint" class="hint"></div>
+     <div class="help">WASD 移動 · E 餵食 · R 重新開始</div>
+   </div>
++
++  <div id="touch-controls">
++    <div id="stick-base"><div id="stick-knob"></div></div>
++    <button id="btn-restart" class="btn small" aria-label="重新開始">↻</button>
++    <button id="btn-feed" class="btn" aria-label="餵食">餵食</button>
++  </div>
++
+   <div id="banner" class="banner hidden"></div>
+-  <script type="module" src="/src/main.js"></script>
++  <script type="module" src="./src/main.js"></script>
+ </body>
+ </html>
+diff --git a/src/game/player.js b/src/game/player.js
+index f46d68f..b761f0b 100644
+--- a/src/game/player.js
++++ b/src/game/player.js
+@@ -3,7 +3,7 @@ import { loadModel, toonMaterial } from './models.js';
+ import { ISLAND_RADIUS } from './world.js';
+ 
+ const SPEED = 6;
+-const CAMERA_OFFSET = new THREE.Vector3(0, 7, 10);
++export const CAMERA_OFFSET = new THREE.Vector3(0, 7, 10);
+ 
+ export class Player {
+   constructor(scene) {
+diff --git a/src/game/touch.js b/src/game/touch.js
+new file mode 100644
+index 0000000..12ba566
+--- /dev/null
++++ b/src/game/touch.js
+@@ -0,0 +1,79 @@
++/**
++ * 手機觸控操作：左下虛擬搖桿 + 右下動作按鈕。
++ * 只在觸控裝置上顯示；桌機仍使用鍵盤。
++ */
++export const isTouchDevice =
++  window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
++
++const STICK_RADIUS = 50; // 搖桿可移動半徑（px）
++const DEAD_ZONE = 0.15;
++
++export class TouchControls {
++  constructor({ onFeed, onRestart }) {
++    this.vector = { x: 0, z: 0 };
++    if (!isTouchDevice) return;
++
++    document.body.classList.add('touch');
++    this.root = document.getElementById('touch-controls');
++    this.base = document.getElementById('stick-base');
++    this.knob = document.getElementById('stick-knob');
++    this.feedBtn = document.getElementById('btn-feed');
++    this.restartBtn = document.getElementById('btn-restart');
++    this.pointerId = null;
++
++    this.base.addEventListener('pointerdown', (e) => this.#start(e));
++    window.addEventListener('pointermove', (e) => this.#move(e));
++    window.addEventListener('pointerup', (e) => this.#end(e));
++    window.addEventListener('pointercancel', (e) => this.#end(e));
++
++    this.#bindButton(this.feedBtn, onFeed);
++    this.#bindButton(this.restartBtn, onRestart);
++  }
++
++  #bindButton(el, fn) {
++    el.addEventListener('pointerdown', (e) => {
++      e.preventDefault();
++      el.classList.add('pressed');
++      fn();
++    });
++    const release = () => el.classList.remove('pressed');
++    el.addEventListener('pointerup', release);
++    el.addEventListener('pointerleave', release);
++  }
++
++  #start(e) {
++    e.preventDefault();
++    this.pointerId = e.pointerId;
++    const r = this.base.getBoundingClientRect();
++    this.center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
++    this.#move(e);
++  }
++
++  #move(e) {
++    if (e.pointerId !== this.pointerId) return;
++    let dx = e.clientX - this.center.x;
++    let dy = e.clientY - this.center.y;
++    const len = Math.hypot(dx, dy);
++    if (len > STICK_RADIUS) {
++      dx = (dx / len) * STICK_RADIUS;
++      dy = (dy / len) * STICK_RADIUS;
++    }
++    this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
++    const nx = dx / STICK_RADIUS;
++    const ny = dy / STICK_RADIUS;
++    const mag = Math.hypot(nx, ny);
++    this.vector = mag < DEAD_ZONE ? { x: 0, z: 0 } : { x: nx, z: ny };
++  }
++
++  #end(e) {
++    if (e.pointerId !== this.pointerId) return;
++    this.pointerId = null;
++    this.knob.style.transform = '';
++    this.vector = { x: 0, z: 0 };
++  }
++
++  /** 依目前狀態讓「餵食」按鈕亮起或變暗 */
++  setFeedEnabled(enabled) {
++    this.feedBtn?.classList.toggle('ready', enabled);
++  }
++}
+diff --git a/src/main.js b/src/main.js
+index ea750bc..337e5b3 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,9 +1,10 @@
+ import * as THREE from 'three';
+ import { createWorld } from './game/world.js';
+-import { Player } from './game/player.js';
++import { Player, CAMERA_OFFSET } from './game/player.js';
+ import { Dragon, FEED_DISTANCE } from './game/dragon.js';
+ import { Fruits } from './game/items.js';
+ import { HUD } from './game/ui.js';
++import { TouchControls, isTouchDevice } from './game/touch.js';
+ 
+ const renderer = new THREE.WebGLRenderer({ antialias: true });
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+@@ -21,6 +22,7 @@ let player = new Player(scene);
+ let dragon = new Dragon(scene);
+ const fruits = new Fruits(scene);
+ const hud = new HUD();
++const touch = new TouchControls({ onFeed: () => tryFeed(), onRestart: () => restart() });
+ 
+ // ---- 輸入 ----
+ const keys = new Set();
+@@ -34,6 +36,9 @@ window.addEventListener('keyup', (e) => keys.delete(e.code));
+ function readInput() {
+   const x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+   const z = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
++  // 鍵盤與搖桿合併（搖桿有輸入時優先）
++  const t = touch.vector;
++  if (t.x !== 0 || t.z !== 0) return t;
+   return { x, z };
+ }
+ 
+@@ -49,7 +54,7 @@ function tryFeed() {
+   hud.setFruits(player.fruits);
+   hud.setTrust(dragon.trust);
+   if (dragon.tamed) {
+-    hud.showBanner('馴服成功！', 'Ember 現在願意跟著你了 · 按 R 重新開始');
++    hud.showBanner('馴服成功！', `Ember 現在願意跟著你了 · ${isTouchDevice ? '點 ↻' : '按 R'} 重新開始`);
+   }
+ }
+ 
+@@ -64,11 +69,12 @@ function restart() {
+ }
+ 
+ function updateHint() {
+-  if (dragon.tamed) return hud.setHint('');
+   const near = distToDragon() < FEED_DISTANCE;
+-  if (near && player.fruits > 0) return hud.setHint('按 E 餵食 Ember');
++  touch.setFeedEnabled(!dragon.tamed && near && player.fruits > 0);
++  if (dragon.tamed) return hud.setHint('');
++  if (near && player.fruits > 0) return hud.setHint(isTouchDevice ? '點「餵食」餵 Ember' : '按 E 餵食 Ember');
+   if (near) return hud.setHint('Ember 有點害怕…先去撿果實吧');
+-  if (player.fruits === 0 && fruits.remaining === 0) return hud.setHint('果實吃完了，按 R 重新開始');
++  if (player.fruits === 0 && fruits.remaining === 0) return hud.setHint(`果實吃完了，${isTouchDevice ? '點 ↻' : '按 R'} 重新開始`);
+   hud.setHint('');
+ }
+ 
+@@ -89,8 +95,15 @@ function tick() {
+ }
+ tick();
+ 
+-window.addEventListener('resize', () => {
++// 直式螢幕視野較窄，加大 FOV 讓畫面看得到更多
++function fitCamera() {
+   camera.aspect = window.innerWidth / window.innerHeight;
++  const portrait = camera.aspect < 1;
++  camera.fov = portrait ? 70 : 55;
++  // 直式時鏡頭拉高、往下看，減少空白天空
++  CAMERA_OFFSET.set(0, portrait ? 13 : 7, portrait ? 11 : 10);
+   camera.updateProjectionMatrix();
+   renderer.setSize(window.innerWidth, window.innerHeight);
+-});
++}
++fitCamera();
++window.addEventListener('resize', fitCamera);
+diff --git a/src/style.css b/src/style.css
+index 0dcc9b6..92ed980 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -1,11 +1,24 @@
+-* { box-sizing: border-box; margin: 0; padding: 0; }
+-html, body { width: 100%; height: 100%; overflow: hidden; background: #9fd3ea; }
++* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
++html, body {
++  width: 100%; height: 100%; overflow: hidden; background: #9fd3ea;
++  overscroll-behavior: none; touch-action: none;
++  -webkit-user-select: none; user-select: none;
++}
+ body { font-family: "Noto Sans TC", system-ui, -apple-system, sans-serif; color: #1f2d36; }
+ canvas { display: block; }
+ 
++/* 安全區域（瀏海、底部手勢列） */
++:root {
++  --safe-top: env(safe-area-inset-top, 0px);
++  --safe-bottom: env(safe-area-inset-bottom, 0px);
++  --safe-left: env(safe-area-inset-left, 0px);
++  --safe-right: env(safe-area-inset-right, 0px);
++}
++
+ #hud { position: fixed; inset: 0; pointer-events: none; }
+ .panel {
+-  position: absolute; top: 20px; left: 20px; width: 220px; padding: 14px 16px;
++  position: absolute; top: calc(20px + var(--safe-top)); left: calc(20px + var(--safe-left));
++  width: 220px; padding: 14px 16px;
+   background: rgba(255, 255, 255, 0.85); border-radius: 12px;
+   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+ }
+@@ -15,21 +28,73 @@ canvas { display: block; }
+ .row { display: flex; justify-content: space-between; margin-top: 10px; font-size: 13px; }
+ 
+ .hint {
+-  position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%);
+-  padding: 8px 16px; background: rgba(31, 45, 54, 0.8); color: #fff;
+-  border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity 0.2s;
++  position: absolute; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
++  max-width: 90vw; padding: 8px 16px; background: rgba(31, 45, 54, 0.8); color: #fff;
++  border-radius: 20px; font-size: 14px; white-space: nowrap; opacity: 0; transition: opacity 0.2s;
+ }
+ .hint.show { opacity: 1; }
+ .help {
+-  position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
++  position: absolute; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+   font-size: 12px; color: rgba(31, 45, 54, 0.7);
+ }
+ 
+ .banner {
+   position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%);
+-  padding: 20px 36px; background: rgba(255, 255, 255, 0.92); border-radius: 16px;
++  max-width: 90vw; padding: 20px 36px; background: rgba(255, 255, 255, 0.92); border-radius: 16px;
+   font-size: 24px; font-weight: 700; text-align: center;
+   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+ }
+ .banner small { display: block; margin-top: 6px; font-size: 13px; font-weight: 400; color: #5b6b74; }
+ .hidden { display: none; }
++
++/* ---------- 觸控操作 ---------- */
++#touch-controls { display: none; }
++body.touch #touch-controls { display: block; }
++body.touch .help { display: none; }
++body.touch .hint { bottom: calc(190px + var(--safe-bottom)); }
++
++#stick-base {
++  position: fixed; left: calc(28px + var(--safe-left)); bottom: calc(28px + var(--safe-bottom));
++  width: 140px; height: 140px; border-radius: 50%;
++  background: rgba(255, 255, 255, 0.35); border: 2px solid rgba(255, 255, 255, 0.7);
++  display: flex; align-items: center; justify-content: center;
++  touch-action: none;
++}
++#stick-knob {
++  width: 60px; height: 60px; border-radius: 50%;
++  background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
++  pointer-events: none;
++}
++
++.btn {
++  position: fixed; right: calc(28px + var(--safe-right)); bottom: calc(40px + var(--safe-bottom));
++  width: 96px; height: 96px; border-radius: 50%; border: none;
++  font: 700 18px "Noto Sans TC", system-ui, sans-serif; color: #fff;
++  background: rgba(31, 45, 54, 0.45); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
++  transition: background 0.15s, transform 0.08s;
++  touch-action: none;
++}
++.btn.ready { background: #f08a4b; }
++.btn.pressed { transform: scale(0.92); }
++.btn.small {
++  width: 52px; height: 52px; font-size: 22px;
++  bottom: calc(150px + var(--safe-bottom)); right: calc(50px + var(--safe-right));
++  background: rgba(255, 255, 255, 0.75); color: #1f2d36;
++}
++
++/* 小螢幕：縮小資訊面板 */
++@media (max-width: 600px) {
++  .panel { width: 160px; padding: 10px 12px; top: calc(12px + var(--safe-top)); left: calc(12px + var(--safe-left)); }
++  .banner { font-size: 20px; padding: 16px 24px; }
++}
++/* 橫向手機：高度很矮時，控制元件縮小 */
++@media (max-height: 450px) {
++  .panel { width: 160px; padding: 8px 12px; top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); }
++  .label { font-size: 12px; margin-bottom: 4px; }
++  .row { margin-top: 6px; font-size: 12px; }
++  #stick-base { width: 110px; height: 110px; left: calc(20px + var(--safe-left)); bottom: calc(16px + var(--safe-bottom)); }
++  #stick-knob { width: 48px; height: 48px; }
++  .btn { width: 80px; height: 80px; bottom: calc(20px + var(--safe-bottom)); font-size: 16px; }
++  .btn.small { width: 44px; height: 44px; bottom: calc(110px + var(--safe-bottom)); right: calc(46px + var(--safe-right)); }
++  body.touch .hint { bottom: calc(16px + var(--safe-bottom)); }
++}
+-- 
+2.43.0
+
