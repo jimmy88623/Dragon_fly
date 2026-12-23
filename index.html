@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dragon Rider — 馴龍小遊戲</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="hud">
+    <div class="panel">
+      <div class="label">信任值</div>
+      <div class="bar"><div id="trust-fill"></div></div>
+      <div class="row"><span>果實</span><strong id="fruit-count">0</strong></div>
+    </div>
+    <div id="hint" class="hint"></div>
+    <div class="help">WASD 移動 · E 餵食 · R 重新開始</div>
+  </div>
+  <div id="banner" class="banner hidden"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

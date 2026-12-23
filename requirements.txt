@@ -1,0 +1,4 @@
+# Python 工具（資產檢查）。Blender MCP 伺服器由 uvx 另外啟動，不需列在這裡。
+trimesh>=4.0
+numpy>=1.26
+pillow>=10.0

@@ -1,0 +1,23 @@
+# 依賴與虛擬環境（由 scripts/setup.* 重建）
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# 建置輸出
+dist/
+
+# Blender 自動備份
+*.blend1
+*.blend2
+
+# 系統與編輯器
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# 本機設定與密鑰
+.env
+.env.*
+.claude/settings.local.json

@@ -1,0 +1,20 @@
+{
+  "name": "Dragon Rider",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },
+    "ghcr.io/va-h/devcontainers-features/uv:1": {}
+  },
+  "forwardPorts": [5173],
+  "portsAttributes": { "5173": { "label": "Game (Vite)", "onAutoForward": "openBrowser" } },
+  "postCreateCommand": "bash scripts/setup.sh",
+  "containerEnv": {
+    "BLENDER_HOST": "host.docker.internal"
+  },
+  "runArgs": ["--add-host=host.docker.internal:host-gateway"],
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode", "ms-python.python"]
+    }
+  }
+}
