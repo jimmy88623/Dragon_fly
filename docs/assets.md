@@ -1,9 +1,10 @@
 # 資產清單
 
-> 由 blender-artist 維護。每匯出一個模型就新增一列。遊戲會依下表的檔名載入模型；檔案不存在時自動使用幾何體佔位。
+> 目前所有模型、貼圖、音效皆由程式生成，沒有外部素材檔。
+> 若改用 Blender 模型，請由 blender-artist 在此登記檔名、面數、尺寸與動畫。
 
-| 檔名 | 用途 | 面數 (tris) | 高度 (m) | 動畫 | 狀態 |
-|---|---|---|---|---|---|
-| dragon_baby.glb | 幼龍 Ember | – | 約 1.2 | idle, walk, eat, fly | 待製作 |
-| player.glb | 馴龍師 | – | 約 1.7 | idle, walk | 待製作 |
-| fruit.glb | 發光果實 | – | 約 0.3 | – | 待製作 |
+| 資產 | 來源 | 尺寸 |
+|---|---|---|
+| 幼龍 Ember、三種野生龍 | `src/actors/dragon.js` | 體長約 9 m、翼展約 14 m |
+| 騎士 凜 | `src/actors/rider.js` | 約 1.8 m |
+| 島嶼、植被、建築 | `src/world/` | – |

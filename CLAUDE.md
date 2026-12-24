@@ -1,16 +1,17 @@
 # 專案：原創馴龍小遊戲（Dragon Rider）
 
 ## 遊戲概念
-玩家是一位年輕馴龍師，透過餵食、互動建立信任，馴服一隻原創幼龍，
-之後騎乘牠在浮空島之間飛行、收集物品。
+玩家是守風人學徒「凜」，以星莓與風笛取得原創幼龍 Ember 的信任，馴服後騎乘牠翱翔群島，
+以龍焰重燃五座烽火，喚醒極光。
 所有角色與龍的造型必須是原創設計，不得模仿任何既有電影或動畫角色（例如 DreamWorks《馴龍高手》的角色）。
 
 ## 技術規格
-- 3D 建模：Blender（透過 blender MCP 操作，設定在 .mcp.json），風格為 low-poly、卡通配色
-- 遊戲引擎：Three.js + Vite，在瀏覽器執行（`npm run dev`）
-- 模型格式：glTF Binary（.glb），存放於 `src/assets/models/`
-- 單一模型面數 < 5,000 tris，貼圖 ≤ 1024px
-- Python 工具（資產檢查）在 `.venv` 內執行：`.venv/bin/python scripts/check_assets.py`
+- 遊戲引擎：Three.js + Vite，在瀏覽器執行（`npm run dev`），無其他執行期依賴
+- 模型、貼圖、音效目前全部由程式生成，不需要任何素材檔
+- 3D 建模（選用）：Blender 透過 blender MCP 操作，設定在 .mcp.json；匯出 .glb 至 `src/assets/models/`
+  （目前程式未載入 .glb，要使用時需先在 `src/actors/` 接上 GLTFLoader）
+- 畫質分級在 `src/core/shared.js` 的 `pickQuality()`；網址加 `?q=low|medium|high` 可強制指定
+- 測試：網址加 `?test` 會停用自動迴圈，並在 `window.__g` 提供 `step(dt)`、`render()`、`game`
 
 ## 協作規則
 - 企劃以 `docs/game-design.md` 為準，有變更先更新文件再實作
@@ -20,16 +21,12 @@
 - 每完成一個里程碑，執行 `npm run build` 與 `npm run check:assets` 確認無錯誤
 
 ## 開發里程碑
-1. 灰盒原型：方塊代替模型，完成移動與鏡頭（已完成基本版）
-2. 馴龍系統：信任值、餵食互動（已完成基本版）
-3. 飛行系統：騎乘、飛行操控
-4. 替換正式模型與動畫、加入 UI 與音效
+1. 灰盒原型、2. 馴龍系統、3. 飛行系統、4. 正式造型、光影、UI 與音效：皆已完成
+5. 之後可做：新島嶼、風環競速計時、Blender 精修模型
 
 ## 程式結構
-- `src/main.js`：進入點，建立遊戲迴圈
-- `src/game/world.js`：場景、光源、浮空島
-- `src/game/player.js`：玩家移動與鏡頭跟隨
-- `src/game/dragon.js`：幼龍行為與信任值
-- `src/game/items.js`：可收集的食物
-- `src/game/ui.js`：HUD
-- `src/game/models.js`：載入 .glb，找不到時退回幾何體佔位
+- `src/main.js`：進入點、選單、遊戲迴圈、自動降畫質
+- `src/core/`：噪聲、共用 shader uniform 與大氣霧、建築積木
+- `src/world/`：天空、地形、海洋、植被、建築與地標、生態
+- `src/actors/`：骨架蒙皮建模工具、龍、騎士與其動畫
+- `src/game/`：玩法與鏡頭（game.js）、輸入、特效、後製、音效、HUD

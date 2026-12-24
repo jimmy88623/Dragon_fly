@@ -1,9 +1,7 @@
-# 🐉 Dragon Rider — 原創馴龍小遊戲
+# 🐉 Dragon Rider：群島之心
 
-用 **Claude Code + Blender MCP** 協作開發的 low-poly 馴龍小遊戲，遊戲本體以 **Three.js + Vite** 在瀏覽器執行。
-
-> 目前進度：里程碑 1–2 的灰盒原型（移動、鏡頭、撿果實、餵食幼龍提升信任值）。
-> 模型尚未製作時，遊戲會自動使用幾何體佔位；把 `.glb` 放進 `src/assets/models/` 就會自動替換。
+在瀏覽器裡馴服一隻幼龍，騎上牠的背，飛越六座島嶼，重燃五座古老烽火。
+以 **Three.js + Vite** 製作，地形、角色、光影與音樂全部由程式生成。
 
 ## 快速開始
 
@@ -60,9 +58,8 @@ npm run check:assets   # 檢查模型面數、命名、貼圖尺寸
 
 ```
 請依照 CLAUDE.md 繼續開發這個遊戲：
-1. 先讓 game-designer 檢視 docs/game-design.md 並規劃里程碑 3（飛行）
-2. blender-artist 製作幼龍 Ember 的模型（dragon_baby.glb），
-   game-developer 同時實作騎乘與飛行
+1. 先讓 game-designer 檢視 docs/game-design.md 並規劃風環競速
+2. 確認後由 game-developer 實作
 3. 每個里程碑結束由 game-designer 試玩檢查，彙整問題後再進入下一階段
 ```
 
@@ -80,18 +77,26 @@ npm run check:assets   # 檢查模型面數、命名、貼圖尺寸
 ├── blender/scripts/          Blender 建模／匯出腳本
 ├── scripts/                  安裝腳本、資產檢查
 └── src/
-    ├── main.js               遊戲迴圈
-    ├── game/                 world / player / dragon / items / ui / models
-    └── assets/models/        匯出的 .glb
+    ├── core/                 噪聲、共用 shader、積木工具
+    ├── world/                天空、地形、海洋、植被、地標、生態
+    ├── actors/               龍與騎士
+    └── game/                 玩法、輸入、特效、音效、HUD
 ```
 
 ## 操作
 
 | 電腦 | 手機 | 動作 |
 |---|---|---|
-| W A S D／方向鍵 | 左下虛擬搖桿 | 移動 |
-| E | 右下「餵食」按鈕（可餵食時會亮橘色） | 餵食 |
-| R | ↻ 按鈕 | 重新開始 |
+| W A S D／方向鍵 | 左下搖桿 | 移動；飛行時升降與轉向 |
+| Shift | 搖桿推到底／「加速」 | 奔跑；飛行加速 |
+| 空白鍵 | 跳躍／躍升 | 跳躍；飛行時拍翼上升 |
+| E | 右下主按鈕 | 互動、騎乘、降落、呼喚 |
+| F | 龍焰 | 噴火 |
+| Q | 翻滾 | 空中翻滾 |
+| 拖曳滑鼠 | 拖曳畫面 | 環顧四周 |
+| H 或 Esc | ☰ | 選單 |
+
+畫面太慢時，在網址後面加 `?q=low`。
 
 ## 用手機玩
 

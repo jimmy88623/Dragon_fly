@@ -1,109 +1,52 @@
 import * as THREE from 'three';
-import { createWorld } from './game/world.js';
-import { Player, CAMERA_OFFSET } from './game/player.js';
-import { Dragon, FEED_DISTANCE } from './game/dragon.js';
-import { Fruits } from './game/items.js';
-import { HUD } from './game/ui.js';
-import { TouchControls, isTouchDevice } from './game/touch.js';
+import { pickQuality } from './core/shared.js';
+import { World } from './world/world.js';
+import { Game } from './game/game.js';
+import { Input, isTouch } from './game/input.js';
+import { HUD } from './game/hud.js';
+import { GameAudio } from './game/audio.js';
+import { Post } from './game/post.js';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-document.body.appendChild(renderer.domElement);
+const $ = (id) => document.getElementById(id);
+const q = pickQuality();
+const TEST = new URLSearchParams(location.search).has('test');
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 7, 18);
+async function boot() {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: TEST }); } catch { $('load-text').textContent = '這個瀏覽器無法啟動 WebGL，請更新瀏覽器或開啟硬體加速'; return; }
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  $('stage').append(renderer.domElement);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, 5200);
+  const world = await World.create(scene, renderer, q, (p, m) => { $('load-bar').style.transform = `scaleX(${p})`; $('load-text').textContent = m; });
+  const input = new Input(renderer.domElement), hud = new HUD(world.terrain), audio = new GameAudio(), post = new Post(renderer, scene, camera, q);
+  const game = new Game({ scene, camera, world, input, hud, audio, q });
+  let dpr = Math.min(devicePixelRatio || 1, q.dpr), paused = false;
+  const fit = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); post.size(innerWidth, innerHeight, dpr); game.dprNow = dpr; };
+  addEventListener('resize', fit); fit();
 
-createWorld(scene);
-let player = new Player(scene);
-let dragon = new Dragon(scene);
-const fruits = new Fruits(scene);
-const hud = new HUD();
-const touch = new TouchControls({ onFeed: () => tryFeed(), onRestart: () => restart() });
+  // ---- 選單 ----
+  const help = (on) => { paused = on; $('help').classList.toggle('show', on); input.keys.clear(); };
+  const mute = () => { audio.setMuted(!audio.muted); $('mute').textContent = audio.muted ? '音效：關' : '音效：開'; };
+  const invert = () => { input.invert = !input.invert; $('invert').textContent = input.invert ? '升降：反轉' : '升降：一般'; };
+  const start = (resume) => { audio.start(); document.activeElement?.blur(); $('title').classList.add('gone'); game.begin(resume); };
+  $('start').onclick = () => start(false); $('resume').onclick = () => start(true); $('resume').hidden = !Game.saved();
+  $('menu').onclick = () => help(true); $('close').onclick = () => help(false); $('mute').onclick = mute; $('invert').onclick = invert;
+  $('restart').onclick = () => { help(false); game.begin(false); };
 
-// ---- 輸入 ----
-const keys = new Set();
-window.addEventListener('keydown', (e) => {
-  keys.add(e.code);
-  if (e.code === 'KeyE') tryFeed();
-  if (e.code === 'KeyR') restart();
-});
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-
-function readInput() {
-  const x = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
-  const z = (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0);
-  // 鍵盤與搖桿合併（搖桿有輸入時優先）
-  const t = touch.vector;
-  if (t.x !== 0 || t.z !== 0) return t;
-  return { x, z };
+  // ---- 迴圈與自動畫質 ----
+  let last = performance.now(), acc = 0, n = 0;
+  const step = (dt) => {
+    if (game.state !== 'title') { if (input.pressed('help')) help(!paused); if (input.pressed('mute')) mute(); if (input.pressed('invert')) invert(); }
+    if (paused) input.end(dt); else game.update(dt);
+  };
+  const render = () => post.render(game.speedFx, game.flash);
+  const loop = (now) => {
+    requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; step(Math.min(raw, 0.05)); render();
+    if (raw < 0.25 && !document.hidden) { acc += raw; n++; }
+    if (acc > 2.5) { const fps = n / acc; acc = n = 0; if (fps < 42 && dpr > 0.7) { dpr = Math.max(0.7, dpr * 0.85); fit(); } else if (fps < 34) { const g = world.veg.grass.geometry; g.instanceCount = Math.max(4000, Math.floor(g.instanceCount * 0.6)); world.sky.sun.castShadow = fps > 22 && world.sky.sun.castShadow; } }
+  };
+  step(0.016); $('load-text').textContent = '編織光影…'; $('load-bar').style.transform = 'scaleX(.95)'; await new Promise((r) => setTimeout(r, 16)); render();
+  document.body.classList.add('ready');
+  if (TEST) Object.assign(window, { __g: { game, world, input, hud, step, render, renderer, camera, start, THREE } }); else { last = performance.now(); requestAnimationFrame(loop); }
 }
-
-// ---- 遊戲邏輯 ----
-function distToDragon() {
-  return player.position.distanceTo(dragon.root.position);
-}
-
-function tryFeed() {
-  if (dragon.tamed || player.fruits === 0 || distToDragon() > FEED_DISTANCE) return;
-  player.fruits--;
-  dragon.feed();
-  hud.setFruits(player.fruits);
-  hud.setTrust(dragon.trust);
-  if (dragon.tamed) {
-    hud.showBanner('馴服成功！', `Ember 現在願意跟著你了 · ${isTouchDevice ? '點 ↻' : '按 R'} 重新開始`);
-  }
-}
-
-function restart() {
-  scene.remove(player.root, dragon.root);
-  player = new Player(scene);
-  dragon = new Dragon(scene);
-  fruits.reset();
-  hud.setFruits(0);
-  hud.setTrust(0);
-  hud.hideBanner();
-}
-
-function updateHint() {
-  const near = distToDragon() < FEED_DISTANCE;
-  touch.setFeedEnabled(!dragon.tamed && near && player.fruits > 0);
-  if (dragon.tamed) return hud.setHint('');
-  if (near && player.fruits > 0) return hud.setHint(isTouchDevice ? '點「餵食」餵 Ember' : '按 E 餵食 Ember');
-  if (near) return hud.setHint('Ember 有點害怕…先去撿果實吧');
-  if (player.fruits === 0 && fruits.remaining === 0) return hud.setHint(`果實吃完了，${isTouchDevice ? '點 ↻' : '按 R'} 重新開始`);
-  hud.setHint('');
-}
-
-// ---- 主迴圈 ----
-const clock = new THREE.Clock();
-function tick() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  player.update(dt, readInput(), camera);
-  dragon.update(dt, player);
-  const picked = fruits.update(dt, player);
-  if (picked) {
-    player.fruits += picked;
-    hud.setFruits(player.fruits);
-  }
-  updateHint();
-  renderer.render(scene, camera);
-  requestAnimationFrame(tick);
-}
-tick();
-
-// 直式螢幕視野較窄，加大 FOV 讓畫面看得到更多
-function fitCamera() {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  const portrait = camera.aspect < 1;
-  camera.fov = portrait ? 70 : 55;
-  // 直式時鏡頭拉高、往下看，減少空白天空
-  CAMERA_OFFSET.set(0, portrait ? 13 : 7, portrait ? 11 : 10);
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-}
-fitCamera();
-window.addEventListener('resize', fitCamera);
+boot();
