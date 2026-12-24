@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { mulberry32 } from '../core/noise.js';
-import { DragonModel, WILD } from '../actors/dragon.js';
+import { DragonModel } from '../actors/dragon.js';
 
 /** 生態：海鳥群、天空巨鰩、野生龍、空氣中的花粉與螢光 */
 export class Life {
@@ -43,8 +43,8 @@ export class Life {
     });
 
     // 野生龍
-    this.wild = (q.touch ? WILD.slice(0, 2) : WILD).map((pal, i) => {
-      const d = new DragonModel(pal, { hero: false }); d.root.scale.setScalar([1.5, 1.2, 1.9][i]); scene.add(d.root);
+    this.wild = (q.touch ? ['plume', 'moss'] : ['plume', 'moss', 'frost']).map((id, i) => {
+      const d = new DragonModel(id, { hero: false, rare: i === 1 }); d.root.scale.setScalar([1.5, 1.2, 1.9][i]); scene.add(d.root);
       d.mesh.castShadow = d.wings.castShadow = false;
       return { d, a: i * 2.1, R: [150, 210, 270][i], y: [95, 130, 165][i], w: [0.12, -0.1, 0.08][i], c: [[0, 0], [-60, -120], [60, -250]][i] };
     });

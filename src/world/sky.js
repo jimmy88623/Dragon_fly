@@ -72,18 +72,19 @@ export class Sky {
   }
 
   /** 0 = 午後金光，1 = 極光之夜 */
-  setNight(n) {
-    if (Math.abs(n - this.night) < 0.001) return;
-    this.night = n;
+  setNight(n, storm = 0) {
+    if (Math.abs(n - this.night) < 0.001 && Math.abs(storm - (this.storm ?? 0)) < 0.001) return;
+    this.night = n; this.storm = storm;
     U.uNight.value = n;
     U.uZenith.value.setRGB(0.03, 0.15, 0.5).lerp(new THREE.Color(0.008, 0.016, 0.075), n);
     U.uHorizon.value.setRGB(0.42, 0.62, 0.8).lerp(new THREE.Color(0.2, 0.15, 0.27), n);
     U.uSunCol.value.setRGB(1.0, 0.74, 0.46).lerp(new THREE.Color(0.55, 0.22, 0.16), n);
     U.uSun.value.set(-0.55, 0.42 - n * 0.3, -0.72).normalize();
+    if (storm > 0) { U.uZenith.value.lerp(new THREE.Color(0.05, 0.02, 0.13), storm * 0.9); U.uHorizon.value.lerp(new THREE.Color(0.42, 0.15, 0.32), storm * 0.85); U.uSunCol.value.lerp(new THREE.Color(1.0, 0.3, 0.35), storm); }
     this.scene.fog.color.copy(U.uHorizon.value).multiplyScalar(0.95);
     this.sun.color.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(0.62, 0.55, 0.95), n);
-    this.sun.intensity = 4.3 - n * 2.4;
-    this.hemi.intensity = 0.55 + n * 1.0;
+    this.sun.intensity = (4.3 - n * 2.4) * (1 - storm * 0.45);
+    this.hemi.intensity = 0.55 + n * 1.0 + storm * 0.5;
     if (this.cloudMat) this.cloudMat.uniforms.uShade.value = n;
   }
 

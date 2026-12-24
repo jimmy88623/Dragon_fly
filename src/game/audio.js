@@ -38,21 +38,28 @@ export class GameAudio {
   fire() { this.whoosh(0.42, 180, 1100, 0.7); this.tone(80, { dur: 0.5, vol: 0.2, slide: 0.5, type: 'triangle' }); }
   ignite() { this.whoosh(0.5, 120, 600, 1.4); [0, 7, 12, 16, 19].forEach((s, i) => this.tone(261.6 * Math.pow(2, s / 12), { t: i * 0.09, dur: 2.4, vol: 0.12, type: 'triangle' })); }
   fanfare() { [[0, 4, 7], [5, 9, 12], [7, 11, 14], [12, 16, 19, 24]].forEach((ch, i) => ch.forEach((s) => this.tone(261.6 * Math.pow(2, s / 12), { t: i * 0.42, dur: i === 3 ? 3.5 : 0.7, vol: 0.1, type: 'triangle', a: 0.02 }))); }
+  hit(c) { this.tone(c ? 1250 : 880, { dur: 0.09, vol: c ? 0.1 : 0.055, type: 'square', slide: 0.6, wet: 0.2 }); }
+  hurt() { this.tone(150, { dur: 0.35, vol: 0.24, type: 'sawtooth', slide: 0.45 }); this.whoosh(0.3, 300, 200, 0.3); }
+  shot() { this.tone(520, { dur: 0.22, vol: 0.05, type: 'sawtooth', slide: 0.35, wet: 0.5 }); }
+  boom() { this.whoosh(0.5, 90, 380, 0.8); this.tone(70, { dur: 0.6, vol: 0.24, slide: 0.4 }); }
+  special() { this.whoosh(0.5, 150, 2600, 1.1); [0, 7, 12, 19, 24].forEach((s, i) => this.tone(196 * Math.pow(2, s / 12), { t: i * 0.05, dur: 1.3, vol: 0.1, type: 'sawtooth', slide: 1.01 })); }
+  rare() { [0, 5, 9, 12, 17, 21, 24].forEach((s, i) => this.tone(784 * Math.pow(2, s / 12), { t: i * 0.075, dur: 1.1, vol: 0.07, type: 'triangle' })); }
   step() { this.whoosh(0.035, 700, 1100, 0.09); }
-  /** mood: 0 地面寧靜 1 飛行昂揚 2 極光終章 */
+  /** mood: 0 地面寧靜 1 飛行昂揚 2 極光終章 3 戰鬥 */
   update(speed, alt, mood) {
     if (!this.ctx) return; const n = this.ctx.currentTime;
     this.wind.g.gain.setTargetAtTime(0.015 + Math.min(0.3, Math.pow(speed / 75, 1.6) * 0.42), n, 0.2); this.wind.fl.frequency.setTargetAtTime(260 + speed * 15, n, 0.2);
     this.sea.g.gain.setTargetAtTime(Math.max(0.01, 0.07 - alt * 0.0009), n, 0.5);
     if (n < this.next - 0.25) return;
     if (n > this.next + 1) this.next = n + 0.1; // 分頁切回來時不要追趕
-    const prog = [[0, 7, 9, 5], [0, 5, 9, 7], [9, 5, 0, 7]][mood], root = prog[this.bar % 4], minor = root === 9, beat = [0.62, 0.4, 0.5][mood], t0 = this.next - n;
+    const prog = [[0, 7, 9, 5], [0, 5, 9, 7], [9, 5, 0, 7], [9, 9, 5, 7]][mood], root = prog[this.bar % 4], minor = root === 9, beat = [0.62, 0.4, 0.5, 0.24][mood], t0 = this.next - n;
     const ch = [0, minor ? 3 : 4, 7, 12, minor ? 15 : 16].map((s) => 130.8 * Math.pow(2, (root + s) / 12));
     for (const f of ch.slice(0, 3)) this.tone(f, { t: t0, dur: beat * 8.6, vol: 0.026, a: beat * 2, type: 'triangle', wet: 1 });
     this.tone(ch[0] / 2, { t: t0, dur: beat * 7, vol: 0.075, a: 0.06 });
     const pat = mood === 1 ? [0, 2, 3, 4, 3, 2, 4, 3] : [0, 2, 4, 2, 3, 1, 2, 3];
     pat.forEach((k, i) => { if (mood === 0 && (i * 5 + this.bar * 3) % 4 === 0) return; this.tone(ch[k] * 2, { t: t0 + i * beat, dur: 1.3, vol: mood === 1 ? 0.042 : 0.034, type: 'triangle', wet: 1 }); });
     if (mood > 0 && this.bar % 2 === 0) [4, 3, 2, 4].forEach((k, i) => this.tone(ch[k] * 2, { t: t0 + i * beat * 2, dur: beat * 2.2, vol: 0.045, a: 0.09, wet: 1 }));
+    if (mood === 3) for (let i = 0; i < 8; i++) { this.tone(i % 4 === 0 ? 58 : 82, { t: t0 + i * beat, dur: 0.18, vol: i % 4 === 0 ? 0.22 : 0.09, slide: 0.55, wet: 0.15 }); this.tone(ch[0] / 2, { t: t0 + i * beat, dur: 0.16, vol: 0.06, type: 'sawtooth', wet: 0.1 }); }
     if (mood === 1) for (let i = 0; i < 4; i++) this.tone(62, { t: t0 + i * beat * 2, dur: 0.22, vol: 0.13, slide: 0.6, wet: 0.2 });
     this.next += beat * 8; this.bar++;
   }

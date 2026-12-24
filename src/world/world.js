@@ -5,6 +5,7 @@ import { Ocean } from './ocean.js';
 import { Vegetation } from './vegetation.js';
 import { Structures } from './structures.js';
 import { Life } from './life.js';
+import { Details } from './details.js';
 
 /** 世界總管：依序建立並回報載入進度 */
 export class World {
@@ -21,7 +22,8 @@ export class World {
       w.veg.inst(k.leafG[0], k.leafM, t); w.veg.inst(k.leafTrunk, k.barkM, t.map((x) => ({ ...x, c: undefined })));
       for (const x of w.veg.trees) x.r2 = 0.45 * x.s;
     });
-    await step(0.88, '野龍歸巢…', () => { w.life = new Life(scene, q); });
+    await step(0.82, '點綴花木、田圃與市集…', () => { w.details = new Details(scene, w, q); });
+    await step(0.9, '野龍歸巢…', () => { w.life = new Life(scene, q); });
     return w;
   }
   /** 步行時的樹幹碰撞 */

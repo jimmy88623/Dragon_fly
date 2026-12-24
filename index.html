@@ -16,23 +16,30 @@
     <div id="marks"></div>
     <section id="objective"><h2 id="obj-title"></h2><p id="obj-sub"></p><div id="obj-pips" class="pips"></div></section>
     <div id="corner"><canvas id="map" aria-label="小地圖"></canvas><div class="fea"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17C5 9 9 4 16 3c0 7-4 11-10 12M4 17l7-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span id="fea">0</span></div></div>
+    <button id="codex-btn" hidden>龍鑑 <span id="codex-c">1</span>/12</button>
+    <div id="hurt"></div>
+    <div id="lock" hidden><b></b><div><span id="lock-n"></span><i><u id="lock-k"></u></i></div></div>
+    <div id="boss"><span id="boss-n"></span><i><u id="boss-k"></u></i></div>
+    <div id="vital"><p><span id="dn"></span></p><i class="hp"><u id="hp"></u></i><p class="sp"><span id="sn"></span></p><i class="mt"><u id="meter"></u></i></div>
     <div id="flight"><div><b id="spd">0</b><small>km/h</small></div><div class="stam"><i id="stam"></i></div><div><b id="alt">0</b><small>m 高度</small></div></div>
     <div id="prompt"><kbd id="prompt-key">E</kbd><span id="prompt-text"></span></div>
     <button id="menu" aria-label="選單"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <div id="song"><p id="song-text"></p><div id="song-dots" class="pips"></div><div class="keys"><button data-key="n0"><i>◀</i><kbd>A</kbd></button><button data-key="n1"><i>▲</i><kbd>W</kbd></button><button data-key="n2"><i>▶</i><kbd>D</kbd></button></div></div>
-    <div id="touch"><div id="stick"><div id="knob"></div></div><button id="btn-act" class="tb main" data-key="act">互動</button><button class="tb fly" id="btn-boost" data-key="boost">加速</button><button class="tb fly" id="btn-fire" data-key="fire">龍焰</button><button class="tb" id="btn-jump" data-key="jump">躍升</button><button class="tb fly" id="btn-roll" data-key="roll">翻滾</button></div>
+    <div id="touch"><div id="stick"><div id="knob"></div></div><button id="btn-act" class="tb main" data-key="act">互動</button><button class="tb fly" id="btn-boost" data-key="boost">加速</button><button class="tb fly" id="btn-fire" data-key="fire">龍焰</button><button class="tb" id="btn-jump" data-key="jump">躍升</button><button class="tb fly" id="btn-roll" data-key="roll">翻滾</button><button class="tb fly" id="btn-special" data-key="special">絕招</button></div>
   </div>
   <div id="toast" role="status"><strong id="toast-title"></strong><span id="toast-sub"></span></div>
 
   <main id="title">
     <div class="veil"></div>
-    <div class="card"><h1><span>Dragon Rider</span>群島之心</h1><p>五島的烽火已熄滅百年。一名守風人學徒，與一隻膽小的幼龍，即將喚醒整片天空。</p>
+    <div class="card"><h1><span>Dragon Rider</span>群島之心</h1><p>五島的烽火已熄滅百年。一名守風人學徒，與一隻膽小的幼龍，即將奪回整片天空。</p>
       <div class="load"><i id="load-bar"></i></div><p id="load-text">準備中…</p>
       <div class="acts"><button id="start">開始旅程</button><button id="resume" class="ghost" hidden>繼續飛行</button></div></div>
   </main>
 
+  <div id="codex"><div class="book"><header><h2>龍鑑</h2><span id="codex-n"></span><button id="codex-x">關閉</button></header><div id="codex-grid"></div></div></div>
+
   <div id="help"><div class="sheet"><h2>操作方式</h2>
-    <dl class="kb"><dt>移動／飛行方向</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>奔跑／加速</dt><dd><kbd>Shift</kbd></dd><dt>跳躍／拍翼躍升</dt><dd><kbd>空白鍵</kbd></dd><dt>互動・騎乘・降落</dt><dd><kbd>E</kbd></dd><dt>龍焰</dt><dd><kbd>F</kbd></dd><dt>翻滾</dt><dd><kbd>Q</kbd></dd><dt>環顧四周</dt><dd>拖曳滑鼠</dd></dl>
+    <dl class="kb"><dt>移動／飛行方向</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd><dt>奔跑／加速</dt><dd><kbd>Shift</kbd></dd><dt>跳躍／拍翼躍升</dt><dd><kbd>空白鍵</kbd></dd><dt>互動・騎乘・降落</dt><dd><kbd>E</kbd></dd><dt>龍焰（按住連發）</dt><dd><kbd>F</kbd>或點擊滑鼠</dd><dt>絕招</dt><dd><kbd>R</kbd></dd><dt>龍鑑・切換夥伴</dt><dd><kbd>B</kbd></dd><dt>翻滾（閃避攻擊）</dt><dd><kbd>Q</kbd></dd><dt>環顧四周</dt><dd>拖曳滑鼠</dd></dl>
     <dl class="tc"><dt>移動／飛行方向</dt><dd>左下搖桿</dd><dt>環顧四周</dt><dd>拖曳畫面</dd><dt>互動・騎乘・降落</dt><dd>右下主按鈕亮起時點擊</dd><dt>奔跑</dt><dd>搖桿推到底</dd></dl>
     <p class="tip">俯衝累積速度再拉升，比一直加速飛得更快。發光的上升氣流會補滿體力。</p>
     <div class="row"><button id="mute">音效：開</button><button id="invert">升降：一般</button><button id="restart">重新開始</button><button id="close" class="pri">回到遊戲</button></div></div></div>

@@ -6,6 +6,7 @@ import { Input, isTouch } from './game/input.js';
 import { HUD } from './game/hud.js';
 import { GameAudio } from './game/audio.js';
 import { Post } from './game/post.js';
+import { Codex } from './game/codex.js';
 
 const $ = (id) => document.getElementById(id);
 const q = pickQuality();
@@ -24,6 +25,11 @@ async function boot() {
   const fit = () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); post.size(innerWidth, innerHeight, dpr); game.dprNow = dpr; };
   addEventListener('resize', fit); fit();
 
+  // ---- 龍鑑 ----
+  const codex = new Codex(renderer, (id, rare) => { if (game.swap(id, rare)) book(false); });
+  const book = (on) => { if (on && (game.stage < 3 || game.song || game.state === 'mount' || game.state === 'land')) return; paused = on; input.keys.clear(); on ? codex.open(game.own, game.cur) : codex.close(); };
+  $('codex-btn').onclick = () => book(true); $('codex-x').onclick = () => book(false); $('codex').onclick = (e) => { if (e.target.id === 'codex') book(false); };
+
   // ---- 選單 ----
   const help = (on) => { paused = on; $('help').classList.toggle('show', on); input.keys.clear(); };
   const mute = () => { audio.setMuted(!audio.muted); $('mute').textContent = audio.muted ? '音效：關' : '音效：開'; };
@@ -36,7 +42,7 @@ async function boot() {
   // ---- 迴圈與自動畫質 ----
   let last = performance.now(), acc = 0, n = 0;
   const step = (dt) => {
-    if (game.state !== 'title') { if (input.pressed('help')) help(!paused); if (input.pressed('mute')) mute(); if (input.pressed('invert')) invert(); }
+    if (game.state !== 'title') { if (codex.shown) { if (input.pressed('help') || input.pressed('codex')) book(false); } else if (input.pressed('codex') && !paused) book(true); else if (input.pressed('help')) help(!paused); if (input.pressed('mute')) mute(); if (input.pressed('invert')) invert(); }
     if (paused) input.end(dt); else game.update(dt);
   };
   const render = () => post.render(game.speedFx, game.flash);
@@ -47,6 +53,6 @@ async function boot() {
   };
   step(0.016); $('load-text').textContent = '編織光影…'; $('load-bar').style.transform = 'scaleX(.95)'; await new Promise((r) => setTimeout(r, 16)); render();
   document.body.classList.add('ready');
-  if (TEST) Object.assign(window, { __g: { game, world, input, hud, step, render, renderer, camera, start, THREE } }); else { last = performance.now(); requestAnimationFrame(loop); }
+  if (TEST) Object.assign(window, { __g: { codex, book, game, world, input, hud, step, render, renderer, camera, start, THREE } }); else { last = performance.now(); requestAnimationFrame(loop); }
 }
 boot();

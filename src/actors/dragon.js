@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SkinBuilder, Poser } from './skin.js';
+import { SPECIES } from './species.js';
 import { damp, smooth, lerp, clamp } from '../core/noise.js';
 import { U } from '../core/shared.js';
 
@@ -8,12 +9,30 @@ const C = (h) => new THREE.Color(h);
 export const PIVOT_Y = 1.6;
 export const SEAT = new THREE.Vector3(0, 2.36, 0.2);
 
-export const EMBER = { back: 0x0f6f73, mid: 0x1fa08f, belly: 0xf0dcae, wing: 0xe2603c, wingTip: 0xffb347, horn: 0xe9c98a, leaf: 0xffc24a, glow: 0xffa030, eye: 0xffb21a };
-export const WILD = [
-  { back: 0x5a2b6e, mid: 0x9354a0, belly: 0xf1d9e6, wing: 0x3a4fa8, wingTip: 0x8fd0ff, horn: 0xe8e0f0, leaf: 0x9fe8ff, glow: 0x66c8ff, eye: 0x9fe8ff },
-  { back: 0x7c2f1c, mid: 0xc4622c, belly: 0xf6dfb0, wing: 0x7a1f2a, wingTip: 0xf08a3c, horn: 0x4a3a30, leaf: 0xffdf6a, glow: 0xffc040, eye: 0xffe070 },
-  { back: 0x40586a, mid: 0x86a6b4, belly: 0xf4f6f2, wing: 0x2f7f8c, wingTip: 0xc6f4ec, horn: 0xffffff, leaf: 0xb8ffe6, glow: 0x80ffd8, eye: 0x80ffe0 },
-];
+
+/** 依體型參數產生變形函式：頸、頭、吻、胸圍、腿、翼展、翼寬、尾 */
+function makeWarp(k) {
+  return (p) => {
+    const { x, y, z } = p, ax = Math.abs(x), sx = Math.sign(x);
+    const wing = smooth(0.5, 1.0, ax) * smooth(1.55, 1.95, y) * (1 - smooth(1.5, 1.8, z));
+    const headish = Math.max(smooth(2.62, 2.85, y), smooth(2.25, 2.4, z) * smooth(2.3, 2.5, y)) * (1 - wing);
+    const neck = Math.max(smooth(1.2, 2.15, z), smooth(2.55, 2.85, y)) * smooth(1.4, 1.8, y) * (1 - wing);
+    let nx = x, ny = y, nz = z;
+    if (z < -1.2) nz = -1.2 + (z + 1.2) * k.tail;
+    if (z > 2.7 && y > 2) nz = 2.7 + (z - 2.7) * lerp(1, k.snout, headish);
+    // 胸圍：以脊線為軸放大，靠近腳底逐漸還原
+    const body = (1 - headish) * (1 - wing), g = lerp(1, k.girth, body), yc = z < -1.2 ? 1.45 : lerp(1.6, y, neck * 0.9);
+    nx *= g; ny = yc + (ny - yc) * lerp(1, g, smooth(0.55, 1.2, y));
+    // 頭部縮放
+    nx *= lerp(1, k.head, headish); ny = lerp(ny, 2.84 + (ny - 2.84) * k.head, headish); nz = lerp(nz, 2.2 + (nz - 2.2) * k.head, headish);
+    ny += (k.neck - 1) * 1.05 * neck; nz += (k.neck - 1) * 0.6 * neck;
+    // 翼
+    nx = lerp(nx, sx * (0.5 * k.girth + (ax - 0.5) * k.span), wing); nz = lerp(nz, 0.6 + (z - 0.6) * k.chord, wing); ny = lerp(ny, y + (k.girth - 1) * 0.35, wing);
+    // 腿長
+    ny = ny < 1 ? ny * k.legs : ny + (k.legs - 1);
+    return p.set(nx, ny, nz);
+  };
+}
 
 let scaleTex;
 function getScaleTexture() {
@@ -48,7 +67,9 @@ function leaf(len, wid, bend = 0.15) {
 const M = (p, r = [0, 0, 0], s = [1, 1, 1]) => new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s));
 
 export class DragonModel {
-  constructor(pal = EMBER, { hero = true } = {}) {
+  constructor(id = 'ember', { rare = false, hero = true } = {}) {
+    this.id = id; this.rare = rare; this.sp = SPECIES[id];
+    const pal = rare ? this.sp.rare : this.sp.pal;
     this.root = new THREE.Group();
     this.root.rotation.order = 'YXZ';
     this.inner = new THREE.Group();
@@ -62,7 +83,10 @@ export class DragonModel {
   }
 
   #build(pal, hero) {
-    const s = new SkinBuilder(), sub = hero ? 4 : 2, rad = hero ? 20 : 10;
+    const F = this.sp.feat, K = this.sp.shape, warp = makeWarp(K);
+    /** 由原始座標換算成掛在骨頭上的區域位移 */
+    const at = (bone, ...p) => warp(new THREE.Vector3(...p)).sub(s.rest[bone]);
+    const s = new SkinBuilder(warp), sub = hero ? 4 : 2, rad = hero ? 20 : 10;
     s.bone('hips', [0, 1.55, -0.85]);
     s.bone('spine', [0, 1.62, 0], 'hips');
     s.bone('chest', [0, 1.7, 0.75], 'spine');
@@ -82,10 +106,18 @@ export class DragonModel {
     }
     this.b = s.map;
 
-    const back = C(pal.back), mid = C(pal.mid), belly = C(pal.belly), horn = C(pal.horn), leafC = C(pal.leaf), tmp = new THREE.Color();
+    const back = C(pal.back), mid = C(pal.mid), belly = C(pal.belly), horn = C(pal.horn), leafC = C(pal.leaf), tmp = new THREE.Color(), mark = C(pal.mark);
     const skin = (a, t, p) => {
       const up = Math.sin(a), n = Math.sin(p.z * 5.1 + Math.cos(a) * 3) * 0.5 + 0.5;
       tmp.copy(mid).lerp(back, smooth(-0.1, 0.75, up + n * 0.22));
+      // 各龍種的體表花紋
+      let m = 0;
+      if (F.crest === 'leaf') m = smooth(0.55, 0.9, Math.sin(p.z * 4.2 + Math.abs(Math.cos(a)) * 2.2)) * 0.55;
+      else if (F.crest === 'moss') m = smooth(0.35, 0.8, Math.sin(p.z * 5 + 1) * Math.sin(a * 5 + p.z * 2)) * 0.7;
+      else if (F.crest === 'plate') m = smooth(0.2, 0.6, Math.sin(p.z * 6.5)) * 0.5;
+      else if (F.crest === 'crystal') m = smooth(0.4, 0.95, Math.sin(p.z * 3.1 + Math.sin(a * 3) * 1.4)) * 0.6;
+      else m = smooth(0.7, 0.95, Math.sin(p.z * 2.6 + up * 3.2)) * 0.75;
+      tmp.lerp(mark, m * smooth(-0.2, 0.3, up));
       tmp.lerp(belly, smooth(-0.42, -0.72, up));
       return tmp;
     };
@@ -109,23 +141,50 @@ export class DragonModel {
     s.loft([{ p: [0, 2.74, 2.3], rx: 0.24, ry: 0.1, w: J }, { p: [0, 2.7, 2.6], rx: 0.25, ry: 0.09, w: J }, { p: [0, 2.7, 2.95], rx: 0.19, ry: 0.07, w: J }, { p: [0, 2.71, 3.2], rx: 0.13, ry: 0.05, w: J }],
       { radial: 12, sub: 3, uvRep: 3, color: (a) => (Math.sin(a) > 0.35 ? tmp.set(0x8c2f38) : tmp.copy(belly)) });
     // 眉骨、鼻孔、牙
-    const dark = C(0x142024), white = C(0xfff6e2);
+    const dark = C(0x142024), white = C(0xfff6e2), white0 = C(0xf4fbff);
     for (const x of [1, -1]) {
       s.loft([{ p: [0.16 * x, 3.12, 2.72], rx: 0.03, w: H }, { p: [0.3 * x, 3.17, 2.52], rx: 0.075, ry: 0.05, w: H }, { p: [0.36 * x, 3.14, 2.24], rx: 0.04, w: H }], { radial: 8, color: () => tmp.copy(back) });
       s.add(new THREE.SphereGeometry(0.028, 8, 6), 'head', dark, M([0.1 * x, 2.91, 3.27]));
       for (const [tx, tz] of [[0.17, 3.05], [0.2, 2.86]]) s.add(new THREE.ConeGeometry(0.022, 0.085, 6), 'head', white, M([tx * x, 2.735, tz], [Math.PI, 0, 0]));
-      // 向後彎的分岔角
+      // ---- 角：每個龍種不同 ----
       const hc = (a, t) => tmp.copy(horn).multiplyScalar(lerp(0.45, 1.05, t));
-      s.loft([{ p: [0.18 * x, 3.1, 2.22], rx: 0.085, w: H }, { p: [0.29 * x, 3.35, 1.98], rx: 0.066, w: H }, { p: [0.42 * x, 3.47, 1.62], rx: 0.046, w: H }, { p: [0.46 * x, 3.66, 1.26], rx: 0.008, w: H }], { radial: 8, color: hc });
-      s.loft([{ p: [0.34 * x, 3.4, 1.86], rx: 0.045, w: H }, { p: [0.47 * x, 3.62, 1.8], rx: 0.028, w: H }, { p: [0.5 * x, 3.82, 1.66], rx: 0.006, w: H }], { radial: 7, color: hc });
+      const tube = (pts, o = {}) => s.loft(pts.map(([px, py, pz, r]) => ({ p: [px * x, py, pz], rx: r, w: H })), { radial: 8, color: hc, ...o });
+      if (F.horn === 'antler') {
+        tube([[0.18, 3.1, 2.22, 0.085], [0.29, 3.35, 1.98, 0.066], [0.42, 3.47, 1.62, 0.046], [0.46, 3.66, 1.26, 0.008]]);
+        tube([[0.34, 3.4, 1.86, 0.045], [0.47, 3.62, 1.8, 0.028], [0.5, 3.82, 1.66, 0.006]]);
+      } else if (F.horn === 'branch') {
+        tube([[0.2, 3.08, 2.25, 0.1], [0.42, 3.36, 2.12, 0.08], [0.72, 3.5, 1.92, 0.06], [0.94, 3.78, 1.8, 0.01]]);
+        tube([[0.42, 3.36, 2.12, 0.06], [0.46, 3.66, 2.14, 0.04], [0.4, 3.9, 2.2, 0.008]]); tube([[0.7, 3.5, 1.93, 0.05], [0.98, 3.52, 2.06, 0.03], [1.12, 3.66, 2.16, 0.007]]);
+        for (const [mx, my, mz, r] of [[0.5, 3.45, 2.05, 0.1], [0.78, 3.58, 1.9, 0.075], [0.34, 3.27, 2.18, 0.07]]) s.add(new THREE.SphereGeometry(r, 10, 6, 0, 6.283, 0, 1.6), 'head', leafC, M([mx * x, my + 0.03, mz]));
+      } else if (F.horn === 'sweep') {
+        tube([[0.15, 3.1, 2.25, 0.05], [0.22, 3.3, 1.9, 0.042], [0.26, 3.36, 1.4, 0.03], [0.22, 3.5, 0.85, 0.006]]);
+      } else if (F.horn === 'crystal') {
+        for (const [px, py, pz, l, tz] of [[0.2, 3.12, 2.16, 0.7, 0.35], [0.31, 3.06, 2.06, 0.46, 0.7]]) s.add(new THREE.ConeGeometry(0.085, l, 5), 'head', horn, M([px * x + Math.sin(tz) * l * 0.35 * x, py + l * 0.34, pz - l * 0.3], [-0.8, 0, -tz * x]));
+        if (x > 0) s.add(new THREE.ConeGeometry(0.075, 0.62, 5), 'head', horn, M([0, 3.4, 2.5], [0.25, 0.4, 0]));
+      } else if (F.horn === 'ram') {
+        const pts = []; for (let i = 0; i <= 9; i++) { const a = -0.6 + (i / 9) * 4.9, R = 0.36 - i * 0.02; pts.push([0.34 + i * 0.038, 2.98 + Math.cos(a) * R, 2.12 - Math.sin(a) * R, 0.13 * (1 - i / 9.6)]); }
+        tube(pts, { radial: 10, color: (a, t) => tmp.copy(horn).multiplyScalar(0.8 + 0.45 * Math.sin(t * 60) + t * 0.6) });
+      } else {
+        for (let i = 0; i < 3; i++) tube([[0.12 + i * 0.11, 3.13 - i * 0.05, 2.24 - i * 0.05, 0.055], [0.17 + i * 0.17, 3.42 - i * 0.07, 2.05 - i * 0.05, 0.036], [0.15 + i * 0.25, 3.8 - i * 0.16, 1.98 - i * 0.08, 0.005]]);
+      }
       // 耳鰭
-      for (let k = 0; k < 3; k++) s.add(leaf(0.62 - k * 0.12, 0.24, 0.2), 'head', (v) => tmp.copy(mid).lerp(leafC, clamp((Math.abs(v.x) - 0.35) * 2.2)), M([0.34 * x, 2.96 - k * 0.1, 2.12], [-1.2 - k * 0.16, 0, (-1.0 - k * 0.28) * x]));
+      if (F.ear !== 'none') for (let k = 0; k < 3; k++) s.add(leaf((0.62 - k * 0.12) * (F.ear === 'big' ? 1.45 : F.ear === 'plume' ? 1.2 : 1), F.ear === 'big' ? 0.44 : 0.24, 0.2), 'head', (v) => tmp.copy(mid).lerp(leafC, clamp((Math.abs(v.x) - 0.35) * 2.2)), M([0.34 * x, 2.96 - k * 0.1, 2.12], [-1.2 - k * 0.16, 0, (-1.0 - k * 0.28) * x]));
     }
-    // 背脊葉鰭（避開鞍座）
-    const crest = [[2.98, 2.02, 'head', 0.3], [2.88, 1.86, 'neck3', 0.36], [2.68, 1.7, 'neck2', 0.4], [2.47, 1.42, 'neck1', 0.42], [2.36, 1.12, 'chest', 0.36],
-      [2.12, -0.55, 'hips', 0.42], [2.06, -0.95, 'hips', 0.44]];
-    for (const [y, z, bn, l] of crest) s.add(leaf(l, 0.2, 0.3), bn, (v) => tmp.copy(back).lerp(leafC, clamp((v.y - y) / l)), M([0, y - 0.05, z], [-0.75, Math.PI / 2, 0], [1.5, 1, 1]));
-    for (let i = 1; i <= 6; i++) { const y = 1.52 - i * 0.045 + tr[i - 1] - 0.03, l = 0.4 - i * 0.035; s.add(leaf(l, 0.17, 0.3), 'tail' + i, (v) => tmp.copy(back).lerp(leafC, clamp((v.y - y) / l)), M([0, y, -0.75 - i * 0.62], [-0.95, Math.PI / 2, 0], [1.5, 1, 1])); }
+    // ---- 背脊：葉、羽、苔菇、晶、甲（避開鞍座） ----
+    const spine = [[2.98, 2.02, 'head', 0.3], [2.88, 1.86, 'neck3', 0.36], [2.68, 1.7, 'neck2', 0.4], [2.47, 1.42, 'neck1', 0.42], [2.36, 1.12, 'chest', 0.36], [2.12, -0.55, 'hips', 0.42], [2.06, -0.95, 'hips', 0.44]];
+    for (let i = 1; i <= 6; i++) spine.push([1.52 - i * 0.045 + tr[i - 1] + 0.02, -0.75 - i * 0.62, 'tail' + i, 0.4 - i * 0.035]);
+    spine.forEach(([y, z, bn, l], i) => {
+      const fade = (v) => tmp.copy(back).lerp(leafC, clamp((v.y - y) / l));
+      if (F.crest === 'leaf') s.add(leaf(l, 0.2, 0.3), bn, fade, M([0, y - 0.05, z], [-0.75, Math.PI / 2, 0], [1.5, 1, 1]));
+      else if (F.crest === 'plume') for (const k of [-1, 0, 1]) s.add(leaf(l * (k ? 1.25 : 1.7), 0.15, 0.4), bn, fade, M([k * 0.07, y - 0.06, z + 0.05], [-1.05, 0, k * -0.42]));
+      else if (F.crest === 'crystal') for (const k of [-1, 0, 1]) { const h = l * (k ? 0.75 : 1.35) * (i > 6 ? 0.9 : 1); s.add(new THREE.ConeGeometry(0.075, h, 5), bn, (v) => tmp.copy(leafC).lerp(white0, clamp((v.y - y) / l) * 0.6), M([k * 0.13, y + h * 0.28, z - h * 0.18 + k * 0.05], [-0.5, i, k * -0.45])); }
+      else if (F.crest === 'plate') for (const k of [-1, 1]) s.add(new THREE.DodecahedronGeometry(l * 0.52, 0), bn, tmp.copy(leafC).lerp(back, 0.25 + (i % 3) * 0.12).clone(), M([k * 0.17, y - 0.02, z], [i * 0.7, i, k * 0.3], [0.8, 0.62, 1.15]));
+      else {
+        s.add(new THREE.SphereGeometry(l * 0.5, 10, 7), bn, (v) => tmp.copy(mark).lerp(leafC, 0.25 + 0.4 * Math.abs(Math.sin(v.x * 40) * Math.cos(v.z * 37))), M([0, y - 0.1, z], [0, i, 0], [1.05, 0.5, 1.2]));
+        if (i % 2 === 0 && i < 11) for (const [ox, h] of [[-0.09, 0.2], [0.1, 0.3]]) { s.add(new THREE.CylinderGeometry(0.018, 0.026, h, 6), bn, white0, M([ox, y + h * 0.5, z])); s.add(new THREE.SphereGeometry(0.085, 10, 6, 0, 6.283, 0, 1.5), bn, C(pal.wing), M([ox, y + h, z], [0, 0, 0], [1, 0.8, 1])); }
+      }
+    });
+    if (F.crest === 'plate') for (const x of [1, -1]) for (const [px, py, pz, r, b2] of [[0.5, 1.9, 0.95, 0.24, 'chest'], [0.46, 1.86, -0.8, 0.26, 'hips']]) s.add(new THREE.DodecahedronGeometry(r, 0), b2, leafC, M([px * x, py, pz], [0.4, 0.8, 0.5 * x], [1, 0.8, 1.2]));
     // 四肢
     const limb = (a) => tmp.copy(mid).lerp(back, smooth(-0.6, 0.6, Math.cos(a) * 0.4 + 0.2));
     for (const [S, x] of [['L', 1], ['R', -1]]) {
@@ -218,7 +277,7 @@ export class DragonModel {
     const lidM = new THREE.MeshStandardMaterial({ color: back.clone().lerp(mid, 0.35), roughness: 0.6, side: THREE.DoubleSide });
     for (const x of [1, -1]) {
       const g = new THREE.Group();
-      g.position.set(0.268 * x, 2.985 - 2.84, 2.52 - 2.26);
+      g.position.copy(at('head', 0.268 * x, 2.985, 2.52)); g.scale.setScalar(K.head * K.eye);
       g.rotation.set(-0.05, 0.86 * x, 0);
       const e = new THREE.Mesh(new THREE.SphereGeometry(0.135, 24, 18), eyeM);
       e.rotation.y = -Math.PI / 2;
@@ -227,22 +286,32 @@ export class DragonModel {
       this.lids.push(lid);
       this.b.head.add(g);
     }
-    // ---- 尾端發光葉扇 ----
+    // ---- 尾端與發光構造 ----
     this.glowMat = new THREE.MeshStandardMaterial({ color: pal.leaf, emissive: pal.glow, emissiveIntensity: 1.2, side: THREE.DoubleSide, roughness: 0.5 });
     this.fan = new THREE.Group();
-    this.fan.position.set(0, 0, -0.35);
-    for (let i = -2; i <= 2; i++) {
-      const l = new THREE.Mesh(leaf(0.98 - Math.abs(i) * 0.15, 0.32, 0.12), this.glowMat);
-      l.rotation.set(-Math.PI / 2, 0, 0);
-      const h = new THREE.Group(); h.rotation.y = i * 0.42; h.add(l); l.castShadow = true;
-      this.fan.add(h);
-    }
+    this.fan.position.copy(at('tail7', 0, 1.18, -5.42));
+    const G = (geo, p = [0, 0, 0], r = [0, 0, 0], sc = [1, 1, 1], mat = this.glowMat) => { const o = new THREE.Mesh(geo, mat); o.position.set(...p); o.rotation.set(...r); o.scale.set(...sc); o.castShadow = true; this.fan.add(o); return o; };
+    const petal = (l, w, yaw, roll = 0) => { const h = new THREE.Group(); h.rotation.set(0, yaw, roll); const m = new THREE.Mesh(leaf(l, w, 0.12), this.glowMat); m.rotation.x = -Math.PI / 2; m.castShadow = true; h.add(m); this.fan.add(h); return h; };
+    this.ribbons = [];
+    if (F.tail === 'leaf') for (let i = -2; i <= 2; i++) petal(0.98 - Math.abs(i) * 0.15, 0.32, i * 0.42);
+    else if (F.tail === 'fin') { for (const k of [-1, 1]) for (const [l, a] of [[1.25, 0.5], [0.95, 0.95]]) petal(l, 0.6, k * a); petal(0.8, 0.5, 0); }
+    else if (F.tail === 'ribbon') for (const k of [-1, 1]) { let par = new THREE.Group(); par.position.x = 0.03 * k; this.fan.add(par); for (let i = 0; i < 7; i++) { const g = new THREE.Group(); if (i) g.position.z = -0.42; const m = new THREE.Mesh(new THREE.PlaneGeometry(0.15 + Math.sin(i * 0.5) * 0.09, 0.44), this.glowMat); m.rotation.x = -Math.PI / 2; m.position.z = -0.21; g.add(m); par.add(g); this.ribbons.push({ g, i, k }); par = g; } }
+    else if (F.tail === 'club') { const rm = new THREE.MeshStandardMaterial({ color: pal.leaf, roughness: 0.9, flatShading: true }); G(new THREE.DodecahedronGeometry(0.42, 0), [0, 0, -0.2], [0.3, 0.4, 0], [1.1, 0.9, 1.2], rm); for (let i = 0; i < 7; i++) { const a = i * 0.9; G(new THREE.ConeGeometry(0.1, 0.36, 5), [Math.cos(a) * 0.42, Math.sin(a) * 0.34, -0.2 - (i % 2) * 0.2], [0, 0, a - Math.PI / 2]); } }
+    else if (F.tail === 'crystal') for (let i = 0; i < 7; i++) { const a = i * 0.9, l = i ? 0.62 : 1.15; G(new THREE.ConeGeometry(0.1, l, 5), [Math.cos(a) * 0.14 * !!i, Math.sin(a) * 0.14 * !!i, -l * 0.42], [-Math.PI / 2 + Math.sin(a) * 0.5 * !!i, 0, -Math.cos(a) * 0.6 * !!i]); }
+    else { G(new THREE.TorusGeometry(0.42, 0.045, 8, 36), [0, 0, -0.45]); for (let i = 0; i < 3; i++) G(new THREE.ConeGeometry(0.06, 0.55, 4), [Math.cos(i * 2.094 + 1.57) * 0.42, Math.sin(i * 2.094 + 1.57) * 0.42, -0.45], [0, 0, i * 2.094]); }
     this.b.tail7.add(this.fan);
+    if (this.id === 'halo') {
+      this.halo = new THREE.Group(); this.halo.position.copy(at('neck1', 0, 2.75, 0.95));
+      const hm = (geo, z) => { const o = new THREE.Mesh(geo, this.glowMat); o.rotation.z = z; this.halo.add(o); };
+      hm(new THREE.TorusGeometry(0.92, 0.035, 8, 64), 0); hm(new THREE.TorusGeometry(0.72, 0.016, 6, 48), 0);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283, o = new THREE.Mesh(new THREE.ConeGeometry(0.05, i % 3 ? 0.18 : 0.4, 4), this.glowMat); o.position.set(Math.cos(a) * (i % 3 ? 1.04 : 1.14), Math.sin(a) * (i % 3 ? 1.04 : 1.14), 0); o.rotation.z = a - Math.PI / 2; this.halo.add(o); }
+      this.b.neck1.add(this.halo);
+    }
 
-    if (hero) this.#saddle();
-    this.mouth = new THREE.Object3D(); this.mouth.position.set(0, -0.08, 1.15); this.b.head.add(this.mouth);
-    this.wingTips = ['L', 'R'].map((S) => { const o = new THREE.Object3D(); o.position.set(1.62 * (S === 'L' ? 1 : -1), -0.16, -0.38); this.b['f0b' + S].add(o); return o; });
-    this.seat = new THREE.Object3D(); this.seat.position.copy(SEAT).sub(new THREE.Vector3(0, 1.62, 0)); this.b.spine.add(this.seat);
+    if (hero) { this.#saddle(); this.saddle.scale.set(K.girth, K.girth, 1); this.saddle.position.y = 1.6 + (K.legs - 1) + 0.02 - s.rest.spine.y; }
+    this.mouth = new THREE.Object3D(); this.mouth.position.copy(at('head', 0, 2.76, 3.41)); this.b.head.add(this.mouth);
+    this.wingTips = ['L', 'R'].map((S) => { const o = new THREE.Object3D(); o.position.copy(at('f0b' + S, 6.38 * (S === 'L' ? 1 : -1), 2.1, 0.34)); this.b['f0b' + S].add(o); return o; });
+    this.seat = new THREE.Object3D(); this.seat.position.copy(at('spine', SEAT.x, SEAT.y, SEAT.z)); this.b.spine.add(this.seat);
   }
 
   #saddle() {
@@ -260,6 +329,8 @@ export class DragonModel {
     this.saddle = g; g.visible = false;
     this.b.spine.add(g);
   }
+
+  dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
 
   /**
    * a: { fly 0..1, speed, flap 0..1(力道), glide, turn -1..1, climb -1..1, lookYaw, lookPitch, crouch, alert, jaw, sleep, roll }
@@ -325,9 +396,12 @@ export class DragonModel {
       else { P.set(a1, -sw - lift * 0.3 + fly * 1.15 - crouch * 0.4); P.set(b1, lift * 0.6 + fly * 0.35 + crouch * 0.75); P.set(c1, -lift * 0.35 + fly * 0.9 - crouch * 0.35); }
     });
     const hop = Math.abs(Math.sin(this.walk)) * wk * lerp(0.03, 0.16, run);
-    this.b.hips.position.y = damp(this.b.hips.position.y, 1.55 + hop - crouch * 0.28 - (a.sleep ? 0.75 : 0) - beat * amp * 0.16, 16, dt);
+    this.b.hips.position.y = damp(this.b.hips.position.y, this.b.hips.userData.rest.y + hop - crouch * 0.28 - (a.sleep ? 0.75 : 0) - beat * amp * 0.16, 16, dt);
     if (a.sleep) for (const S of ['L', 'R']) { P.set('fa' + S, -1.1); P.set('fb' + S, 1.9); P.set('fc' + S, -0.8); P.set('ha' + S, -1.0); P.set('hb' + S, 1.6); P.set('hc' + S, -0.6); }
     P.apply(dt, 15);
+
+    for (const r of this.ribbons) r.g.rotation.set(Math.sin(t * 3.1 - r.i * 0.75 + r.k) * (0.12 + fly * 0.06) + (1 - fly) * (r.i ? -0.02 : -0.25), Math.sin(t * 2.3 - r.i * 0.6) * 0.16 + (r.i ? 0 : r.k * 0.2), 0);
+    if (this.halo) this.halo.rotation.z = t * 0.35;
 
     // ---- 眨眼 ----
     this.blinkT -= dt;

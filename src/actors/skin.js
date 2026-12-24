@@ -8,7 +8,9 @@ const V = (a) => new THREE.Vector3(...a);
  * 所有骨頭的綁定姿勢旋轉皆為 0，因此 rotation.x/y/z 就是模型空間的俯仰/偏航/翻滾。
  */
 export class SkinBuilder {
-  constructor() {
+  /** warp：可選的體型變形函式，同時套用在骨架與頂點，讓同一套骨架長出不同體型 */
+  constructor(warp = (p) => p) {
+    this.warp = warp;
     this.bones = []; this.map = {}; this.rest = {};
     this.pos = []; this.uv = []; this.col = []; this.si = []; this.sw = []; this.idx = []; this.seams = []; this.fixedN = new Map();
   }
@@ -16,7 +18,7 @@ export class SkinBuilder {
   bone(name, p, parent) {
     const b = new THREE.Bone();
     b.name = name;
-    this.rest[name] = V(p);
+    this.rest[name] = this.warp(V(p));
     b.position.copy(this.rest[name]);
     if (parent) { b.position.sub(this.rest[parent]); this.map[parent].add(b); }
     b.userData.i = this.bones.length;
@@ -26,7 +28,8 @@ export class SkinBuilder {
     return b;
   }
 
-  vert(p, uv, c, weights) {
+  vert(q, uv, c, weights) {
+    const p = this.warp(q.clone());
     this.pos.push(p.x, p.y, p.z); this.uv.push(uv[0], uv[1]); this.col.push(c.r, c.g, c.b);
     const w = weights.filter((x) => x[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const s = w.reduce((n, x) => n + x[1], 0) || 1;

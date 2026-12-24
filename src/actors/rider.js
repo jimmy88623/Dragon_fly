@@ -7,7 +7,8 @@ const M = (p, r = [0, 0, 0], s = [1, 1, 1]) => new THREE.Matrix4().compose(new T
 
 /** 主角「凜」：守風人學徒 — 赭黃外套、靛藍短髮、朱紅長圍巾、護目鏡 */
 export class RiderModel {
-  constructor() {
+  constructor(look = {}) {
+    const pal = { coat: 0xc98324, coatD: 0x8c5316, pants: 0x2e3a4c, hair: 0x1d2a4a, scarf: 0xc3352b, goggles: true, ...look };
     this.root = new THREE.Group();
     this.t = 0; this.walk = 0; this.ride = 0; this.blink = 2;
     const s = new SkinBuilder();
@@ -19,7 +20,7 @@ export class RiderModel {
     let p = 'chest';
     for (let i = 0; i < 6; i++) { s.bone('sc' + i, [0.05, 1.33 - i * 0.02, -0.12 - i * 0.17], p); p = 'sc' + i; }
     this.b = s.map;
-    const coat = C(0xc98324), coatD = C(0x8c5316), pants = C(0x2e3a4c), boot = C(0x4b2c1b), skinC = C(0xf0bd94), hair = C(0x1d2a4a), red = C(0xc3352b), white = C(0xf3ead6), tmp = new THREE.Color();
+    const coat = C(pal.coat), coatD = C(pal.coatD), pants = C(pal.pants), boot = C(0x4b2c1b), skinC = C(0xf0bd94), hair = C(pal.hair), red = C(pal.scarf), white = C(0xf3ead6), tmp = new THREE.Color();
     // 褲、靴
     for (const [S, x] of [['L', 1], ['R', -1]]) {
       s.loft([{ p: [0.09 * x, 0.88, 0], rx: 0.1, ry: 0.11, w: { hips: 0.6, ['lu' + S]: 0.4 } }, { p: [0.1 * x, 0.68, 0.005], rx: 0.092, w: { ['lu' + S]: 1 } }, { p: [0.1 * x, 0.46, 0.012], rx: 0.07, w: { ['lu' + S]: 0.5, ['ll' + S]: 0.5 } }, { p: [0.1 * x, 0.34, 0], rx: 0.066, w: { ['ll' + S]: 1 } }], { radial: 12, color: () => pants });
@@ -54,8 +55,9 @@ export class RiderModel {
     }
     s.add(new THREE.ConeGeometry(0.03, 0.12, 6), 'head', hair, M([0.03, 1.755, -0.05], [-0.7, 0, -0.3]));
     // 護目鏡（推在額頭）
-    s.add(new THREE.TorusGeometry(0.168, 0.013, 6, 30), 'head', boot, M([0, 1.64, -0.012], [Math.PI / 2 - 0.25, 0, 0]));
-    for (const x of [1, -1]) { s.add(new THREE.TorusGeometry(0.036, 0.012, 8, 18), 'head', C(0xd9a441), M([0.046 * x, 1.678, 0.143], [-0.45, 0.25 * x, 0])); s.add(new THREE.SphereGeometry(0.034, 12, 8), 'head', C(0x6fd6e6), M([0.046 * x, 1.677, 0.14], [-0.45, 0.25 * x, 0], [1, 1, 0.35])); }
+    if (pal.goggles) s.add(new THREE.TorusGeometry(0.168, 0.013, 6, 30), 'head', boot, M([0, 1.64, -0.012], [Math.PI / 2 - 0.25, 0, 0]));
+    else s.add(new THREE.LatheGeometry([[0.3, -0.02], [0.17, 0.02], [0.15, 0.11], [0.0, 0.15]].map((p) => new THREE.Vector2(...p)), 18), 'head', C(0xd8b25a), M([0, 1.66, -0.02], [-0.12, 0, 0]));
+    if (pal.goggles) for (const x of [1, -1]) { s.add(new THREE.TorusGeometry(0.036, 0.012, 8, 18), 'head', C(0xd9a441), M([0.046 * x, 1.678, 0.143], [-0.45, 0.25 * x, 0])); s.add(new THREE.SphereGeometry(0.034, 12, 8), 'head', C(0x6fd6e6), M([0.046 * x, 1.677, 0.14], [-0.45, 0.25 * x, 0], [1, 1, 0.35])); }
     // 圍巾
     s.add(new THREE.TorusGeometry(0.082, 0.043, 10, 22), 'neck', red, M([0, 1.355, 0.005], [Math.PI / 2 + 0.12, 0, 0], [1.05, 1, 1.05]));
     const sc = [];

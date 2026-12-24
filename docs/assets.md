@@ -5,6 +5,7 @@
 
 | 資產 | 來源 | 尺寸 |
 |---|---|---|
-| 幼龍 Ember、三種野生龍 | `src/actors/dragon.js` | 體長約 9 m、翼展約 14 m |
+| 六種龍 × 一般／異色 | `src/actors/dragon.js`、`species.js` | 體長約 9 m、翼展約 14 m |
 | 騎士 凜 | `src/actors/rider.js` | 約 1.8 m |
+| 蝕影敵人與頭目 | `src/actors/umbra.js` | 頭目全長約 100 m |
 | 島嶼、植被、建築 | `src/world/` | – |

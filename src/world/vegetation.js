@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { mulberry32, noise2, fbm, lerp } from '../core/noise.js';
-import { GRASS_GLSL } from './terrain.js';
+import { GRASS_GLSL, PATH_GLSL, pathUniforms } from './terrain.js';
 
 function leafTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -42,9 +42,8 @@ function swayMat(opts, extra = '') {
 }
 
 /** 闊葉樹：以朝外法線的葉片卡堆成蓬鬆樹冠 */
-function leafyGeometry(seed, cards) {
+export function leafyGeometry(seed, cards, blobs = [[0, 5.6, 0, 2.1], [1.5, 4.9, 0.5, 1.6], [-1.3, 5.0, -0.7, 1.6], [0.2, 4.7, 1.5, 1.45], [-0.3, 4.6, -1.6, 1.4], [0.1, 6.9, 0.1, 1.4]], size = 1, y0 = 3.4, y1 = 7.6) {
   const rng = mulberry32(seed), p = [], n = [], uv = [], c = [], idx = [];
-  const blobs = [[0, 5.6, 0, 2.1], [1.5, 4.9, 0.5, 1.6], [-1.3, 5.0, -0.7, 1.6], [0.2, 4.7, 1.5, 1.45], [-0.3, 4.6, -1.6, 1.4], [0.1, 6.9, 0.1, 1.4]];
   const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), nn = new THREE.Vector3();
   for (let i = 0; i < cards; i++) {
     const b = blobs[i % blobs.length];
@@ -52,7 +51,7 @@ function leafyGeometry(seed, cards) {
     nn.set(Math.cos(a) * r, u, Math.sin(a) * r);
     const cx = b[0] + nn.x * b[3] * 0.8, cy = b[1] + nn.y * b[3] * 0.72, cz = b[2] + nn.z * b[3] * 0.8;
     e.set(rng() * 6.28, rng() * 6.28, rng() * 6.28); q.setFromEuler(e);
-    const s = 0.85 + rng() * 0.6, k = p.length / 3, sh = lerp(0.42, 1.08, Math.min(1, Math.max(0, (cy - 3.4) / 4.2))) * (0.85 + rng() * 0.3);
+    const s = (0.85 + rng() * 0.6) * size, k = p.length / 3, sh = lerp(0.42, 1.08, Math.min(1, Math.max(0, (cy - y0) / (y1 - y0)))) * (0.85 + rng() * 0.3);
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       v.set(x * s, y * s, 0).applyQuaternion(q);
       p.push(cx + v.x, cy + v.y, cz + v.z);
@@ -63,7 +62,7 @@ function leafyGeometry(seed, cards) {
   }
   return geo(p, n, uv, c, idx);
 }
-function geo(p, n, uv, c, idx) {
+export function geo(p, n, uv, c, idx) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   if (n) g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
@@ -114,9 +113,15 @@ const TINT = {
 };
 
 /** 雙面片狀植物：背面沿用同一法線，不會變黑 */
-function flat(m) {
+export function flat(m) {
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;'); };
   return m;
+}
+
+/** 是否落在小徑上或田圃內（保持淨空） */
+function cleared(I, x, z, r) {
+  if (I.id === 'home' && Math.abs(x - 96) < 14 && Math.abs(z - 26) < 11.5) return true;
+  return I.paths.some(([a, b, c, d]) => { const vx = c - a, vz = d - b, px = x - I.x - a, pz = z - I.z - b, t = Math.max(0, Math.min(1, (px * vx + pz * vz) / (vx * vx + vz * vz))); return Math.hypot(px - vx * t, pz - vz * t) < r; });
 }
 
 export class Vegetation {
@@ -152,7 +157,7 @@ export class Vegetation {
         if (y < 5 || y > (I.id === 'frost' ? 95 : 70)) continue;
         if (terrain.normalAt(x, z, nor).y < 0.8) continue;
         if (I.flats.some((f) => Math.hypot(x - I.x - f[0], z - I.z - f[1]) < f[2] * 0.82)) continue;
-        if (fbm(x * 0.018, z * 0.018, 3, I.seed) < 0.44) continue;
+        if (cleared(I, x, z, 4.5) || fbm(x * 0.018, z * 0.018, 3, I.seed) < 0.44) continue;
         const kind = I.tree[Math.floor(rng() * I.tree.length)], s = 0.85 + rng() * 0.75;
         const T = { x, y: y - 0.15, z, r: rng() * 6.28, s, kind, c: TINT[kind][Math.floor(rng() * 3)], v: 0.85 + rng() * 0.3, sy: 0.9 + rng() * 0.3 };
         (kind === 'pine' ? sets.pine : rng() > 0.5 ? sets.leaf0 : sets.leaf1).push(T);
@@ -163,7 +168,7 @@ export class Vegetation {
       inst(leafTrunk, barkM, strip([...sets.leaf0, ...sets.leaf1])); inst(pineG, pineM, sets.pine); inst(pineTrunk, barkM, strip(sets.pine));
       for (let k = 0; k < 110 * q.trees; k++) {
         const a = rng() * 6.283, r = Math.sqrt(rng()) * I.r * 1.05, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r, y = terrain.heightOn(I, x, z);
-        if (y < -2 || I.flats.some((f) => Math.hypot(x - I.x - f[0], z - I.z - f[1]) < f[2] * 0.75)) continue;
+        if (y < -2 || cleared(I, x, z, 4) || I.flats.some((f) => Math.hypot(x - I.x - f[0], z - I.z - f[1]) < f[2] * 0.75)) continue;
         const big = Math.pow(rng(), 4);
         rocks[k & 1].push({ x, y: y + 0.05, z, r: rng() * 6.28, rx: rng(), s: 0.4 + big * 3.4, c: I.rock, v: 0.75 + rng() * 0.4 });
       }
@@ -193,7 +198,7 @@ export class Vegetation {
         const f = I.flats[k % I.flats.length], a = rng() * 6.283, r = Math.sqrt(rng()) * f[2] * 1.5;
         const x = I.x + f[0] + Math.cos(a) * r, z = I.z + f[1] + Math.sin(a) * r, y = terrain.heightOn(I, x, z);
         const n = noise2(x * 0.09, z * 0.09, 21);
-        if (y < 4.5 || n < 0.46 || terrain.normalAt(x, z).y < 0.87) continue;
+        if (y < 4.5 || n < 0.46 || terrain.normalAt(x, z).y < 0.87 || cleared(I, x, z, 3.4)) continue;
         list.push({ x, y, z, r: rng() * 6.28, s: 1.15 + rng() * 0.8, c: cols[Math.floor(noise2(x * 0.03, z * 0.03, 8) * 4.99)] });
       }
       this.inst(g, m, list, false);
@@ -215,7 +220,7 @@ export class Vegetation {
     for (let i = 0; i < o.length; i++) o[i] = rng();
     g.setAttribute('aO', new THREE.InstancedBufferAttribute(o, 4));
     g.instanceCount = q.grass;
-    this.gu = { uH: { value: null }, uC: { value: new THREE.Vector3() }, uI: { value: new THREE.Vector4() }, gA: { value: new THREE.Color() }, gB: { value: new THREE.Color() }, uTile: { value: q.grassTile } };
+    this.gu = { uH: { value: null }, uC: { value: new THREE.Vector3() }, uI: { value: new THREE.Vector4() }, gA: { value: new THREE.Color() }, gB: { value: new THREE.Color() }, uTile: { value: q.grassTile }, uPath: { value: pathUniforms(this.terrain.islands[0]) } };
     const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.6 });
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.gu, { uNoise: U.uNoise, uTime: U.uTime, uPlayer: U.uPlayer, uSunV: U.uSun, uNightV: U.uNight });
@@ -223,6 +228,7 @@ export class Vegetation {
         attribute vec4 aO; uniform sampler2D uH, uNoise; uniform vec3 uC, gA, gB, uPlayer; uniform vec4 uI; uniform float uTile, uTime;
         varying vec3 vCol;
         ${GRASS_GLSL}
+        ${PATH_GLSL}
         float gh(vec2 p){ return texture2D(uH, (p - uI.xy + uI.z)/(2.0*uI.z)*uI.w + (1.0-uI.w)*0.5).r; }
         vec3 gN, gP;`)
         .replace('#include <beginnormal_vertex>', `
@@ -234,9 +240,10 @@ export class Vegetation {
           vec3 objectNormal = gN;`)
         .replace('#include <begin_vertex>', `
           float dens = texture2D(uNoise, gP.xz*0.02).b;
-          float keep = smoothstep(0.80, 0.88, gN.y) * smoothstep(3.6, 5.2, h) * smoothstep(0.28, 0.42, dens + aO.w*0.12);
+          float keep = smoothstep(0.80, 0.88, gN.y) * smoothstep(3.6, 5.2, h) * smoothstep(0.28, 0.42, dens + aO.w*0.12) * (1.0 - pathMask(gP.xz));
+          float seed = step(0.9, fract(aO.w*17.3));
           float edge = 1.0 - smoothstep(0.32, 0.5, length(cell)/uTile);
-          float ht = (0.32 + aO.z*0.5 + dens*0.42) * keep * edge;
+          float ht = (0.32 + aO.z*0.5 + dens*0.42 + seed*0.35) * keep * edge;
           float an = aO.w*6.283; vec2 f = vec2(cos(an), sin(an));
           float wd = 0.062 + 0.03*aO.z + length(cell)*0.0011;
           float gust = texture2D(uNoise, gP.xz*0.008 - uTime*vec2(0.035,0.012)).r - 0.42;
@@ -248,7 +255,8 @@ export class Vegetation {
           vec3 transformed = gP;
           transformed.xz += f*position.x*wd*step(0.02, ht) + bend*y*y*ht;
           transformed.y += y*ht*(1.0 - 0.25*dot(bend,bend)*y) - 0.03;
-          vCol = grassTint(gA, gB, gP.xz) * mix(0.42, 1.38, y) * (0.85 + 0.3*aO.z) * cloudShade(gP.xz);`);
+          vCol = grassTint(gA, gB, gP.xz) * mix(0.42, 1.38, y) * (0.85 + 0.3*aO.z) * cloudShade(gP.xz);
+          vCol = mix(vCol, vec3(0.78,0.62,0.28)*mix(0.5,1.25,y), seed*smoothstep(0.5,0.9,y)*0.8);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; uniform vec3 uSunV; uniform float uNightV;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
@@ -271,6 +279,7 @@ export class Vegetation {
     if (g.uH.value !== island.tex) {
       g.uH.value = island.tex;
       g.uI.value.set(island.x, island.z, island.half, island.N / (island.N + 1));
+      g.uPath.value = pathUniforms(island);
       g.gA.value.set(island.grassA); g.gB.value.set(island.grassB);
     }
     g.uC.value.copy(focus);
