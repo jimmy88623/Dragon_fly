@@ -1,6 +1,6 @@
 {
   "name": "dragon-rider",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "原創馴龍小遊戲 — Three.js + Blender",
@@ -8,7 +8,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check:assets": "node scripts/run-python.mjs scripts/check_assets.py"
+    "check:assets": "node scripts/run-python.mjs scripts/check_assets.py",
+    "bake:models": "node tools/sculpt/dragons.mjs",
+    "bake:human": "node tools/sculpt/human.mjs",
+    "bake:textures": "python3 tools/bake_textures.py"
   },
   "engines": {
     "node": ">=20"

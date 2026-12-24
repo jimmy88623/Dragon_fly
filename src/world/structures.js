@@ -1,27 +1,12 @@
 import * as THREE from 'three';
+import { stoneMaterial, builtMaterial } from './materials.js';
 import { Kit, G } from '../core/kit.js';
 import { U } from '../core/shared.js';
 import { mulberry32, noise2 } from '../core/noise.js';
 
-const PL = 0xf0e4cc, WOOD = 0x6e4a2e, WOOD2 = 0x8f6640, ROOF = [0x1f6f78, 0xb5482f, 0x2f5a8a, 0xc98a2c], STONE = 0x9a958a, STONE2 = 0x7c7a74;
+const PL = 0xc4b698, WOOD = 0x4a3422, WOOD2 = 0x6e5236, ROOF = [0x36484a, 0x6e3c2a, 0x3c4656, 0x7a5c34], STONE = 0x8c877c, STONE2 = 0x6c6a64;
 
-/** 岩石材質：頂點色 + 三平面噪聲紋理與凹凸 */
-function rockMaterial() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = U.uNoise;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP, vWN;').replace('#include <project_vertex>', '#include <project_vertex>\nvWP = (modelMatrix*vec4(transformed,1.0)).xyz; vWN = mat3(modelMatrix)*normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWP, vWN; uniform sampler2D uNoise; float rh;
-      float tri(vec3 p, vec3 n, vec2 k){ vec3 w = pow(abs(n), vec3(4.0)); w /= w.x+w.y+w.z; return texture2D(uNoise,p.zy*k).r*w.x + texture2D(uNoise,p.xy*k).r*w.z + texture2D(uNoise,p.xz*k.x).r*w.y; }`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 wn = normalize(vWN); rh = tri(vWP, wn, vec2(0.018,0.07))*0.6 + tri(vWP, wn, vec2(0.09,0.2))*0.4;
-        diffuseColor.rgb *= 0.35 + 1.3*smoothstep(0.25,0.75,rh);`)
-      .replace('#include <normal_fragment_maps>', `{ float hh = rh*2.4; vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1);
-        normal = normalize(abs(det)*normal - sign(det)*(dFdx(hh)*r1 + dFdy(hh)*r2)*smoothstep(420.0, 40.0, length(vViewPosition))); }`);
-  };
-  return m;
-}
+const rockMaterial = () => stoneMaterial({ vertexColors: true, scale: 0.1, amt: 0.9, bump: 1.2, moss: 0.8 });
 
 function cottage(k, roof, r = 3.2) {
   k.add(G.cyl(r + 0.25, r + 0.45, 1.2, 20), STONE2, [0, 0.2, 0], [0, 0, 0], [1, 1, 1], 0.25);
@@ -37,12 +22,12 @@ function cottage(k, roof, r = 3.2) {
   k.add(G.tor(0.74, 0.1, 6, 16, Math.PI), STONE, [0, 3.1, r * 1.0]);
   k.add(G.box(2, 0.25, 1.2), STONE, [0, 0.75, r + 0.75]); k.add(G.box(2.4, 0.25, 1.2), STONE, [0, 0.45, r + 1.4]);
 }
-const winMat = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffa040, emissiveIntensity: 1.3 });
+const winMat = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xff9a40, emissiveIntensity: 0.55 });
 
 export class Structures {
   constructor(scene, terrain, q) {
     this.scene = scene; this.terrain = terrain; this.colliders = []; this.platforms = []; this.beacons = []; this.spin = []; this.updrafts = [];
-    this.stone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93 });
+    this.stone = builtMaterial();
     this.#village(); this.#islets(q); this.#stacks(); this.#arches(); this.#beacons(); this.#ruins(); this.#ribs(); this.#updrafts();
   }
 
@@ -98,7 +83,7 @@ export class Structures {
       k.push([x, -1.75, z], r); k.add(new THREE.SphereGeometry(1, 16, 8, 0, 6.283, Math.PI / 2, Math.PI / 2), 0x8a4a2a, [0, 0.6, 0], [0, 0, 0], [1.15, 1.2, 3.1]); k.add(G.box(1.9, 0.08, 0.5), WOOD2, [0, 0.35, 0]); k.add(G.cyl(0.07, 0.1, 5, 8), WOOD, [0, 2.6, 0.5]); k.add(G.cone(1.5, 3.6, 3), 0xf3e6c8, [0, 3, -0.3], [0, 0.5, 0], [0.12, 1, 1]); k.pop();
     }
     k.pop();
-    this.scene.add(k.mesh());
+    this.scene.add(k.mesh(builtMaterial()));
     const wm = wins.mesh(winMat); wm.castShadow = false; this.scene.add(wm);
   }
 
@@ -115,7 +100,7 @@ export class Structures {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` }));
-    const V = [], col = new THREE.Color(), gA = new THREE.Color(0x4f8a2c), gB = new THREE.Color(0xa6c44c), rk = new THREE.Color(0x857565), rk2 = new THREE.Color(0x4a4038);
+    const V = [], col = new THREE.Color(), gA = new THREE.Color(0x43522a), gB = new THREE.Color(0x747a40), rk = new THREE.Color(0x857565), rk2 = new THREE.Color(0x4a4038);
     this.isletTrees = [];
     defs.forEach(([x, y, z, r, fall], n) => {
       const S = 40, pos = [], c = [], idx = [], edge = (a) => 1 + (noise2(Math.cos(a) * 1.8 + 9, Math.sin(a) * 1.8 + 9, n + 50) - 0.5) * 0.55;
@@ -135,7 +120,7 @@ export class Structures {
       const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; this.scene.add(m);
       this.platforms.push({ x, y, z, r: r * 0.86, top: (px, pz) => y + topH(px - x, pz - z), cone: r * 1.75 });
       const rng = mulberry32(n + 200);
-      for (let i = 0; i < 5; i++) { const a = rng() * 6.28, d = r * (0.42 + rng() * 0.26), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; this.isletTrees.push({ x: px, y: y + topH(px - x, pz - z) - 0.2, z: pz, r: rng() * 6, s: 0.75 + rng() * 0.5, c: [0xffa9b8, 0x8cbf3a, 0xe8a03a][n % 3], v: 1 }); }
+      for (let i = 0; i < 5; i++) { const a = rng() * 6.28, d = r * (0.42 + rng() * 0.26), px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; this.isletTrees.push({ x: px, y: y + topH(px - x, pz - z) - 0.2, z: pz, r: rng() * 6, s: 0.75 + rng() * 0.5, c: [0xc89a9c, 0x5c7034, 0xa8743a][n % 3], v: 1 }); }
       if (fall) {
         const a = rng() * 6.28, H = 68, W = r * 0.34, R = r * edge(a) * 1.0;
         const fg = new THREE.PlaneGeometry(W, H, 6, 12); const fp = fg.attributes.position;
@@ -148,7 +133,7 @@ export class Structures {
   /** 海蝕柱 */
   #stacks() {
     const rng = mulberry32(12), list = [[-60, 215, 13, 58], [-88, 232, 9, 40], [215, 60, 12, 66], [238, 38, 9, 44], [240, -60, 10, 52], [-230, 110, 14, 74], [-256, 84, 9, 46], [-262, 128, 8, 36], [120, -260, 13, 62], [150, -285, 9, 46], [-160, -250, 12, 70], [-180, -278, 8, 40], [270, 210, 11, 54], [300, 190, 8, 38], [-140, 300, 10, 50], [320, -120, 9, 48], [-300, 190, 9, 52]];
-    const mat = rockMaterial(), A = new THREE.Color(0x8b7d6e), B = new THREE.Color(0x54493f), Gc = new THREE.Color(0x6f9a3c), c = new THREE.Color();
+    const mat = rockMaterial(), A = new THREE.Color(0x8b7d6e), B = new THREE.Color(0x54493f), Gc = new THREE.Color(0x4c5a2c), c = new THREE.Color();
     list.forEach(([x, z, r, h], n) => {
       const g = new THREE.CylinderGeometry(1, 1, 1, 30, 34, false), p = g.attributes.position, nn = g.attributes.normal, col = [];
       const isTop = []; for (let i = 0; i < p.count; i++) isTop.push(nn.getY(i) > 0.5);
@@ -170,7 +155,7 @@ export class Structures {
   /** 天然石拱門：可以騎龍穿越 */
   #arches() {
     this.archList = [[0, 262, 0.1, 30], [205, -165, 0.95, 34], [-250, -20, 1.45, 30], [190, 235, -0.75, 28]];
-    const mat = rockMaterial(), A = new THREE.Color(0x94826f), B = new THREE.Color(0x5a4c40), Gc = new THREE.Color(0x6f9a3c), c = new THREE.Color();
+    const mat = rockMaterial(), A = new THREE.Color(0x94826f), B = new THREE.Color(0x5a4c40), Gc = new THREE.Color(0x4c5a2c), c = new THREE.Color();
     this.archList.forEach(([x, z, ry, R], n) => {
       const g = new THREE.TorusGeometry(R, R * 0.23, 18, 54, Math.PI * 1.16), p = g.attributes.position, v = new THREE.Vector3(), col = [];
       g.rotateZ(-Math.PI * 0.08);

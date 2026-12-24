@@ -49,10 +49,10 @@ async function boot() {
   const loop = (now) => {
     requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; step(Math.min(raw, 0.05)); render();
     if (raw < 0.25 && !document.hidden) { acc += raw; n++; }
-    if (acc > 2.5) { const fps = n / acc; acc = n = 0; if (fps < 42 && dpr > 0.7) { dpr = Math.max(0.7, dpr * 0.85); fit(); } else if (fps < 34) { const g = world.veg.grass.geometry; g.instanceCount = Math.max(4000, Math.floor(g.instanceCount * 0.6)); world.sky.sun.castShadow = fps > 22 && world.sky.sun.castShadow; } }
+    if (acc > 2.5) { const fps = n / acc; acc = n = 0; if (fps < 40 && post.ao?.enabled) post.ao.enabled = false; else if (fps < 42 && dpr > 0.7) { dpr = Math.max(0.7, dpr * 0.85); fit(); } else if (fps < 34) { const g = world.veg.grass.geometry; g.instanceCount = Math.max(4000, Math.floor(g.instanceCount * 0.6)); world.sky.sun.castShadow = fps > 22 && world.sky.sun.castShadow; } }
   };
   step(0.016); $('load-text').textContent = '編織光影…'; $('load-bar').style.transform = 'scaleX(.95)'; await new Promise((r) => setTimeout(r, 16)); render();
-  document.body.classList.add('ready');
+  document.body.classList.add('ready'); if (q.tier !== 'low') game.loadHero();
   if (TEST) Object.assign(window, { __g: { codex, book, game, world, input, hud, step, render, renderer, camera, start, THREE } }); else { last = performance.now(); requestAnimationFrame(loop); }
 }
 boot();

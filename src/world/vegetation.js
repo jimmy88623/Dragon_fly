@@ -2,16 +2,21 @@ import * as THREE from 'three';
 import { U } from '../core/shared.js';
 import { mulberry32, noise2, fbm, lerp } from '../core/noise.js';
 import { GRASS_GLSL, PATH_GLSL, pathUniforms } from './terrain.js';
+import { stoneMaterial } from './materials.js';
+import { assets } from '../core/assets.js';
 
+/** 帶葉脈與枝條的葉簇 */
 function leafTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d'), rng = mulberry32(5);
-  for (let i = 0; i < 62; i++) {
-    const a = rng() * 6.283, d = Math.sqrt(rng()) * 92, l = 22 + rng() * 16, v = 150 + rng() * 105;
-    x.save(); x.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); x.rotate(a + (rng() - 0.5) * 1.6);
-    x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.moveTo(-l * 0.5, 0); x.quadraticCurveTo(0, -l * 0.42, l * 0.6, 0); x.quadraticCurveTo(0, l * 0.42, -l * 0.5, 0); x.fill();
-    x.restore();
-  }
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), rng = mulberry32(5);
+  x.strokeStyle = '#4a3c2c'; for (let i = 0; i < 9; i++) { const a = rng() * 6.283; x.lineWidth = 3; x.beginPath(); x.moveTo(256, 256); x.quadraticCurveTo(256 + Math.cos(a) * 90, 256 + Math.sin(a) * 90, 256 + Math.cos(a + 0.4) * 190, 256 + Math.sin(a + 0.4) * 190); x.stroke(); }
+  for (let i = 0; i < 210; i++) { const a = rng() * 6.283, d = Math.pow(rng(), 0.6) * 208, l = 25 + rng() * 21, v = 100 + rng() * 130, h = rng(); x.save(); x.translate(256 + Math.cos(a) * d, 256 + Math.sin(a) * d); x.rotate(a + (rng() - 0.5) * 2); x.scale(1, 0.6 + rng() * 0.4); x.fillStyle = `rgb(${v * (0.94 + h * 0.12)},${v},${v * 0.86})`; x.beginPath(); x.moveTo(-l * 0.5, 0); x.bezierCurveTo(-l * 0.15, -l * 0.46, l * 0.3, -l * 0.3, l * 0.65, 0); x.bezierCurveTo(l * 0.3, l * 0.3, -l * 0.15, l * 0.46, -l * 0.5, 0); x.fill(); x.strokeStyle = `rgba(${v * 0.55},${v * 0.6},${v * 0.4},.8)`; x.lineWidth = 1; x.beginPath(); x.moveTo(-l * 0.5, 0); x.lineTo(l * 0.6, 0); x.stroke(); x.restore(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+/** 針葉枝：v=0 為枝基 */
+function needleTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const x = c.getContext('2d'), rng = mulberry32(8);
+  const twig = (x0, y0, a, L, w) => { const n = Math.round(L / 2.2); for (let i = 0; i < n; i++) { const t = i / n, px = x0 + Math.cos(a) * L * t, py = y0 + Math.sin(a) * L * t; for (const s of [-1, 1]) { const b = a + s * (0.75 + rng() * 0.45), l = (17 + rng() * 9) * (1 - t * 0.45), v = 95 + rng() * 120; x.strokeStyle = `rgb(${v * 0.92},${v},${v * 0.9})`; x.lineWidth = 1.9; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l + 2); x.stroke(); } } x.strokeStyle = '#5a4836'; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(x0 + Math.cos(a) * L, y0 + Math.sin(a) * L); x.stroke(); };
+  for (let i = 0; i < 11; i++) { const y = 490 - i * 40; for (const s of [-1, 1]) twig(128, y, -Math.PI / 2 + s * (0.95 - i * 0.03), 128 - i * 8.5, 2); } twig(128, 510, -Math.PI / 2, 488, 4);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
@@ -26,7 +31,7 @@ const SWAY = `
   transformed.z += cos(uTime*1.1 + ip.z*0.13 + position.y*0.3) * 0.11 * sw;
 `;
 function swayMat(opts, extra = '') {
-  const m = new THREE.MeshStandardMaterial(opts);
+  const m = new THREE.MeshStandardMaterial(opts); m.customProgramCacheKey = () => 'sway' + extra;
   m.onBeforeCompile = (s) => {
     s.uniforms.uTime = U.uTime; s.uniforms.uSunV = U.uSun; s.uniforms.uNightV = U.uNight;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;').replace('#include <begin_vertex>', '#include <begin_vertex>' + SWAY);
@@ -72,20 +77,20 @@ export function geo(p, n, uv, c, idx) {
   if (!n) g.computeVertexNormals();
   return g;
 }
-/** 針葉樹：多層下垂鋸齒裙片 */
-function pineGeometry(seed) {
-  const rng = mulberry32(seed), p = [], uv = [], c = [], idx = [], L = 8, S = 14;
+/** 針葉樹：放射狀下垂的針葉枝，逐層縮短 */
+function pineGeometry(seed, lite) {
+  const rng = mulberry32(seed), p = [], n = [], uv = [], c = [], idx = [], L = lite ? 10 : 17;
   for (let l = 0; l < L; l++) {
-    const t = l / (L - 1), y = 1.7 + t * 6.4, r = lerp(2.15, 0.42, Math.pow(t, 0.85)), h = lerp(2.1, 1.25, t), off = rng() * 6.28, top = p.length / 3;
-    p.push(0, y + h, 0); uv.push(0, 0); c.push(0.3, 0.3, 0.3);
-    for (let j = 0; j < S * 2; j++) {
-      const a = off + (j / (S * 2)) * 6.283, tip = j % 2 === 0, rr = r * (tip ? 1 + rng() * 0.18 : 0.62);
-      p.push(Math.cos(a) * rr, y - (tip ? 0.3 + rng() * 0.25 : -0.12), Math.sin(a) * rr); uv.push(0, 0);
-      const k = tip ? 1.05 + rng() * 0.25 : 0.42; c.push(k, k, k);
-    }
-    for (let j = 0; j < S * 2; j++) idx.push(top, top + 1 + ((j + 1) % (S * 2)), top + 1 + j);
+    const t = l / (L - 1), y = 1.5 + t * 7.9, R = lerp(2.5, 0.35, Math.pow(t, 0.9)) * (0.85 + rng() * 0.3), m = Math.round(lerp(lite ? 6 : 8, 4, t)), off = rng() * 6.28;
+    for (let j = 0; j < m; j++) { const a = off + (j / m) * 6.283 + rng() * 0.35, rr = R * (0.8 + rng() * 0.4), dx = Math.cos(a), dz = Math.sin(a), w = rr * 0.42 + 0.14, droop = lerp(0.42, -0.35, t) * rr, k = p.length / 3, sh = 0.72 + rng() * 0.42; for (let i = 0; i < 3; i++) { const u = i / 2; for (const e of [-1, 1]) { p.push(dx * rr * u - dz * w * e, y - droop * u * u + 0.12 * u - Math.abs(e) * 0.1 * rr * 0.3, dz * rr * u + dx * w * e); const nl = Math.hypot(dx * 0.75, 0.8, dz * 0.75); n.push((dx * 0.75) / nl, 0.8 / nl, (dz * 0.75) / nl); uv.push((e + 1) / 2, u); const s = sh * lerp(0.4, 1.15, u); c.push(s, s, s); } } for (const [q, w1, e, r1] of [[0, 1, 2, 3], [2, 3, 4, 5]]) idx.push(k + q, k + e, k + w1, k + w1, k + e, k + r1); }
   }
-  return geo(p, null, uv, c, idx);
+  return geo(p, n, uv, c, idx);
+}
+/** 闊葉樹主幹與分枝 */
+function branchTrunk(seed) {
+  const rng = mulberry32(seed), gs = [], tube = (pts, r0, r1, sg = 7) => { const cv = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), g = new THREE.TubeGeometry(cv, 8, 1, sg), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const t = Math.floor(i / (sg + 1)) / 8, q = cv.getPointAt(Math.min(1, t)), r = (r0 + (r1 - r0) * Math.pow(t, 0.8)) * (1 + (t < 0.12 && r0 > 0.2 ? (0.12 - t) * 6 : 0)); P.setXYZ(i, q.x + (P.getX(i) - q.x) * r, q.y + (P.getY(i) - q.y) * r, q.z + (P.getZ(i) - q.z) * r); } g.computeVertexNormals(); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 3, u.getY(i) * 2); gs.push(g); };
+  tube([[0, -0.4, 0], [0.12, 1.3, 0.05], [-0.08, 2.9, 0.1], [0.1, 5.4, 0]], 0.33, 0.12, 9); for (let i = 0; i < 7; i++) { const a = i * 0.95 + rng(), y = 2.0 + i * 0.42, L = 2.1 - i * 0.12; tube([[0, y, 0], [Math.cos(a) * L * 0.45, y + 0.75, Math.sin(a) * L * 0.45], [Math.cos(a) * L, y + 1.65, Math.sin(a) * L]], 0.13, 0.03, 5); }
+  const P = [], N = [], UV = [], I = []; let o = 0; for (const g of gs) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); UV.push(...g.attributes.uv.array); I.push(...[...g.index.array].map((q) => q + o)); o += g.attributes.position.count; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I); return g;
 }
 function trunkGeometry(h, r0, r1, branches) {
   const g = new THREE.CylinderGeometry(r1, r0, h, 8, 5), p = g.attributes.position;
@@ -101,7 +106,7 @@ export function rockGeometry(seed, detail = 2) {
   const g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const k = 0.72 + 0.42 * noise2(v.x * 1.4 + 5, v.y * 1.4 + v.z * 1.9 + 5, seed) + 0.16 * noise2(v.x * 4 + 9, v.z * 4 + v.y * 3 + 9, seed + 1);
+    const k = 0.72 + 0.42 * noise2(v.x * 1.4 + 5, v.y * 1.4 + v.z * 1.9 + 5, seed) + 0.16 * noise2(v.x * 4 + 9, v.z * 4 + v.y * 3 + 9, seed + 1) + 0.05 * noise2(v.x * 11 + 9, v.z * 11 + v.y * 9 + 9, seed + 2);
     p.setXYZ(i, v.x * k, v.y * k * 0.82, v.z * k);
   }
   g.computeVertexNormals();
@@ -109,7 +114,7 @@ export function rockGeometry(seed, detail = 2) {
 }
 
 const TINT = {
-  leaf: [0x5c9a2e, 0x8cbf3a, 0x3f8030], blossom: [0xffa9b8, 0xffd0d6, 0xff8fa4], autumn: [0xe07a1f, 0xf0b030, 0xc8431c], pine: [0x2f6b46, 0x3f8050, 0x255a42],
+  leaf: [0x82983e, 0xa0a848, 0x647f38], blossom: [0xf0bcc0, 0xf8dcd8, 0xdc9ca4], autumn: [0xd48436, 0xdcaa48, 0xbc5a34], pine: [0x688458, 0x7c9462, 0x54704e],
 };
 
 /** 雙面片狀植物：背面沿用同一法線，不會變黑 */
@@ -128,13 +133,14 @@ export class Vegetation {
   constructor(scene, terrain, q) {
     this.terrain = terrain; this.trees = [];
     const leafTex = leafTexture();
-    const leafG = [leafyGeometry(3, q.touch ? 90 : 190), leafyGeometry(8, q.touch ? 80 : 170)];
-    const pineG = pineGeometry(4), leafTrunk = trunkGeometry(5.6, 0.34, 0.14, 1), pineTrunk = trunkGeometry(6.5, 0.24, 0.06, 0);
+    const crown = (sd) => { const g = mulberry32(sd), b = [[0, 6.4, 0, 1.7]]; for (let i = 0; i < 10; i++) { const a = i * 1.12 + g(), d = 1.2 + g() * 1.15; b.push([Math.cos(a) * d, 4.0 + (i % 5) * 0.62 + g() * 0.5, Math.sin(a) * d, 0.85 + g() * 0.65]); } return b; };
+    const leafG = [leafyGeometry(3, q.touch ? 110 : 270, crown(3), 0.8, 3.2, 7.8), leafyGeometry(8, q.touch ? 100 : 250, crown(11), 0.8, 3.2, 7.8)];
+    const pineG = pineGeometry(4, q.touch), leafTrunk = branchTrunk(4), pineTrunk = trunkGeometry(9.6, 0.24, 0.03, 0);
     const leafM = swayMat({ map: leafTex, alphaTest: 0.42, vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.7 }, 'leaf');
-    const pineM = swayMat({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.95 });
-    const barkM = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 });
-    const rockM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-    const rockG = [rockGeometry(3), rockGeometry(9)];
+    const pineM = swayMat({ map: needleTexture(), alphaTest: 0.36, vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.5 }, 'leaf');
+    const bt = assets.tex.bark.clone(), bn = assets.tex.bark_n.clone(); for (const t of [bt, bn]) { t.rotation = Math.PI / 2; t.repeat.set(1, 1); t.needsUpdate = true; } const barkM = new THREE.MeshStandardMaterial({ color: 0xb8a898, map: bt, normalMap: bn, roughness: 1 });
+    const rockM = stoneMaterial({ scale: 0.22, bump: 1.3, moss: 0.9 });
+    const rockG = [rockGeometry(3, q.touch ? 2 : 4), rockGeometry(9, q.touch ? 2 : 4)];
     const d = new THREE.Object3D(), col = new THREE.Color(), nor = new THREE.Vector3();
     const inst = (g, m, list, shadow = true) => {
       if (!list.length) return;
@@ -191,7 +197,7 @@ export class Vegetation {
       }
     }
     const g = geo(p, p.map((_, i) => (i % 3 === 1 ? 1 : 0)), uv, c, idx), m = flat(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 }));
-    const cols = [0xffffff, 0xffd84a, 0xf07ab0, 0x8a7cf0, 0xff7a4a], rng = mulberry32(99);
+    const cols = [0xc8c4b4, 0xb89a44, 0xa86c80, 0x6c6890, 0xa8583c], rng = mulberry32(99);
     for (const I of terrain.islands) {
       const list = [];
       for (let k = 0; k < 2600 * q.trees; k++) {
@@ -199,7 +205,7 @@ export class Vegetation {
         const x = I.x + f[0] + Math.cos(a) * r, z = I.z + f[1] + Math.sin(a) * r, y = terrain.heightOn(I, x, z);
         const n = noise2(x * 0.09, z * 0.09, 21);
         if (y < 4.5 || n < 0.46 || terrain.normalAt(x, z).y < 0.87 || cleared(I, x, z, 3.4)) continue;
-        list.push({ x, y, z, r: rng() * 6.28, s: 1.15 + rng() * 0.8, c: cols[Math.floor(noise2(x * 0.03, z * 0.03, 8) * 4.99)] });
+        list.push({ x, y, z, r: rng() * 6.28, s: 0.75 + rng() * 0.5, c: cols[Math.floor(noise2(x * 0.03, z * 0.03, 8) * 4.99)] });
       }
       this.inst(g, m, list, false);
     }
@@ -243,9 +249,9 @@ export class Vegetation {
           float keep = smoothstep(0.80, 0.88, gN.y) * smoothstep(3.6, 5.2, h) * smoothstep(0.28, 0.42, dens + aO.w*0.12) * (1.0 - pathMask(gP.xz));
           float seed = step(0.9, fract(aO.w*17.3));
           float edge = 1.0 - smoothstep(0.32, 0.5, length(cell)/uTile);
-          float ht = (0.32 + aO.z*0.5 + dens*0.42 + seed*0.35) * keep * edge;
+          float ht = (0.2 + aO.z*0.34 + dens*0.34 + seed*0.26) * keep * edge;
           float an = aO.w*6.283; vec2 f = vec2(cos(an), sin(an));
-          float wd = 0.062 + 0.03*aO.z + length(cell)*0.0011;
+          float wd = 0.04 + 0.022*aO.z + length(cell)*0.0011;
           float gust = texture2D(uNoise, gP.xz*0.008 - uTime*vec2(0.035,0.012)).r - 0.42;
           vec2 bend = vec2(0.9,0.32)*gust*1.5 + f.yx*0.28 + 0.06*sin(uTime*3.0 + an*4.0);
           vec2 away = gP.xz - uPlayer.xz; float pd = length(away);
@@ -255,14 +261,14 @@ export class Vegetation {
           vec3 transformed = gP;
           transformed.xz += f*position.x*wd*step(0.02, ht) + bend*y*y*ht;
           transformed.y += y*ht*(1.0 - 0.25*dot(bend,bend)*y) - 0.03;
-          vCol = grassTint(gA, gB, gP.xz) * mix(0.42, 1.38, y) * (0.85 + 0.3*aO.z) * cloudShade(gP.xz);
-          vCol = mix(vCol, vec3(0.78,0.62,0.28)*mix(0.5,1.25,y), seed*smoothstep(0.5,0.9,y)*0.8);`);
+          vCol = grassTint(gA, gB, gP.xz) * mix(0.42, 1.45, y) * (0.72 + 0.5*aO.z) * cloudShade(gP.xz);
+          vCol = mix(vCol, vec3(0.42,0.33,0.17)*mix(0.5,1.2,y), seed*smoothstep(0.5,0.9,y)*0.8);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCol; uniform vec3 uSunV; uniform float uNightV;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = vCol;')
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal); nonPerturbedNormal = normal;')
         .replace('#include <emissivemap_fragment>', `
           vec3 sv = normalize((viewMatrix*vec4(uSunV,0.0)).xyz);
-          totalEmissiveRadiance += vCol * pow(max(dot(normalize(vViewPosition), -sv), 0.0), 4.0) * 0.7 * (1.0-uNightV);`);
+          totalEmissiveRadiance += vCol * pow(max(dot(normalize(vViewPosition), -sv), 0.0), 4.0) * 0.45 * (1.0-uNightV);`);
     };
     this.grass = new THREE.Mesh(g, m);
     this.grass.frustumCulled = false;

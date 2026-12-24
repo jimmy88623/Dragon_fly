@@ -9,6 +9,7 @@ import { Combat } from './combat.js';
 import { Herd } from './herd.js';
 import { Specials } from './specials.js';
 import { isTouch } from './input.js';
+import { assets } from '../core/assets.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const K = (k, t) => (isTouch ? t : k);
@@ -33,6 +34,8 @@ export class Game {
   }
 
   // ───────────────────────── 夥伴龍 ─────────────────────────
+  /** 背景載入高模；完成後若正騎著同種龍就換上 */
+  async loadHero() { for (const id of ORDER) { await assets.loadDragon(id, true); if (this.dragon.id === id && this.dragon.srcGeo !== assets.dragon(id, true)) this.setDragon(id, this.dragon.rare); await new Promise((r) => setTimeout(r, 120)); } }
   setDragon(id, rare) {
     const old = this.dragon, m = new DragonModel(id, { rare }); m.root.scale.setScalar(this.S); this.scene.add(m.root); if (old) { m.saddle.visible = old.saddle.visible; m.root.position.copy(old.root.position); m.root.quaternion.copy(old.root.quaternion); m.fold = old.fold; old.dispose(); }
     this.dragon = m; this.cur = dragonKey(id, rare); this.sp = SPECIES[id]; this.dname = this.sp.nick ?? (rare ? '異色' : '') + this.sp.name; this.trails?.forEach((t) => t.clear()); this.gp = 0;
@@ -100,12 +103,13 @@ export class Game {
     this.fx.update(dt, (innerHeight * 0.5) / Math.tan((this.camera.fov * Math.PI) / 360) * this.dprNow);
     this.flash = damp(this.flash, 0, 3, dt); this.shake = damp(this.shake, 0, 4, dt);
     this.hurtFx = damp(this.hurtFx, 0, 2.6, dt); this.world.details.update(dt, focus, this.night, this.fx, this.state === 'foot' ? this.p.pos : null);
-    const nt = this.stage >= STAGE.FINALE ? 1 : 0, st = this.stage === STAGE.BOSS && this.state !== 'title' ? 1 : 0;
-    if (Math.abs(this.night - nt) > 0.001 || Math.abs(this.storm - st) > 0.001) { this.night += clamp(nt - this.night, -dt / 9, dt / 9); this.storm += clamp(st - this.storm, -dt / 5, dt / 5); this.world.sky.setNight(this.night, this.storm); this.envT = (this.envT ?? 0) - dt; if (this.envT <= 0 || (Math.abs(this.night - nt) < 0.01 && Math.abs(this.storm - st) < 0.01)) { this.envT = 1.5; this.world.sky.bakeEnv(); } }
+    // 終章後進入日夜循環：約 4 分鐘一輪
+    this.cycle = this.stage === STAGE.FREE ? (this.cycle ?? 0) + dt : 0; const nt = this.stage === STAGE.FINALE ? 1 : this.stage === STAGE.FREE ? smooth(0.2, 0.8, 0.5 + 0.5 * Math.cos(this.cycle * 0.026)) : 0, st = this.stage === STAGE.BOSS && this.state !== 'title' ? 1 : 0;
+    if (Math.abs(this.night - nt) > 0.001 || Math.abs(this.storm - st) > 0.001) { this.night += clamp(nt - this.night, -dt / 9, dt / 9); this.storm += clamp(st - this.storm, -dt / 5, dt / 5); this.world.sky.setNight(this.night, this.storm); this.envT = (this.envT ?? 0) - dt; if (this.envT <= 0 || (Math.abs(this.night - nt) < 0.01 && Math.abs(this.storm - st) < 0.01)) { this.envT = this.stage === STAGE.FREE ? 7 : 1.5; this.world.sky.bakeEnv(); } }
     let near = null, nd = 260; for (const b of this.world.build.beacons) if (b.lit) { const d = b.pos.distanceTo(focus); if (d < nd) { nd = d; near = b; } }
     if (near) { this.beaconLight.position.copy(near.pos).y += 3; this.beaconLight.intensity = near.t * (900 + Math.sin(U.uTime.value * 11) * 110); } else this.beaconLight.intensity = 0;
     if (this.state !== 'title') this.#hud();
-    this.audio.update(this.state === 'fly' ? this.f.speed : this.p.speed, focus.y, this.combat.active ? 3 : this.stage >= STAGE.FINALE ? 2 : this.state === 'fly' ? 1 : 0);
+    this.audio.update(this.state === 'fly' ? this.f.speed : this.p.speed, focus.y, this.combat.active ? 3 : this.night > 0.5 ? 2 : this.state === 'fly' ? 1 : 0);
     i.end(dt);
   }
   get focus() { return this.state === 'title' ? this.d.pos : this.state === 'foot' ? this.p.pos : this.f.pos; }
@@ -263,7 +267,7 @@ export class Game {
         const big = S.stat.power > 18 ? 0.85 : 0.6, m = new THREE.Mesh(this.ballGeo ??= new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] * 2.2, c[1] * 2.2, c[2] * 2.2) })); m.scale.setScalar(big); m.position.copy(o); this.scene.add(m);
         this.balls.push({ m, v: dir.multiplyScalar(sp), t: 0, target: beacon ?? tg, big }); this.audio.fire(); this.d.jawT = 0.3; this.shake = Math.max(this.shake, 0.1);
       }
-      if (this.input.pressed('special')) { if (this.meter >= 1 && this.stage >= STAGE.BEACONS) { this.meter = 0; this.d.jawT = 1; this.spc.cast(this.sp, this.cur); } else if (this.stage >= STAGE.BEACONS) this.hud.toast('絕招尚未蓄滿', '擊中敵人即可累積', 1500); }
+      if (this.input.pressed('special')) { if (this.meter >= 1 && this.stage >= STAGE.BEACONS) { this.meter = 0; this.d.jawT = 1; this.spc.cast(this.sp); } else if (this.stage >= STAGE.BEACONS) this.hud.toast('絕招尚未蓄滿', '擊中敵人即可累積', 1500); }
     }
     this.fireLight.color.setRGB(Math.min(1, c[0]), Math.min(1, c[1]), Math.min(1, c[2])); this.fireLight.intensity = damp(this.fireLight.intensity, 0, 5, dt); const dmg = S.stat.power * (1 + 0.08 * (this.me.lv - 1)), targets = this.balls.length ? this.combat.targets() : [];
     this.balls = this.balls.filter((b) => {
@@ -310,7 +314,7 @@ export class Game {
     if (this.stage === STAGE.FINALE) { this.finT += dt; if (this.finT > 17) { this.setStage(STAGE.FREE); this.hud.toast('群島之心・完', '曜環龍加入了龍鑑。去尋找所有的龍與天羽吧', 7000); } if (Math.random() < dt * 2.2) { const p = this.focus.clone().add(V((Math.random() - 0.5) * 90, 10 + Math.random() * 35, (Math.random() - 0.5) * 90)), c = [[1.8, 0.8, 0.3], [0.4, 1.8, 1.2], [1.4, 0.6, 1.8]][Math.floor(Math.random() * 3)]; this.fx.burst(p, 60, { speed: 13, life: 1.9, size: 0.8, end: 0.05, r: c[0], g: c[1], b: c[2], grav: 3, drag: 1.4 }); this.audio.tone(90, { dur: 0.4, vol: 0.12, slide: 0.5 }); } }
   }
   #hud() {
-    const h = this.hud, B = this.world.build, O = { [STAGE.BERRY]: ['採集星莓', '草原上發著橘光的果實', Math.min(3, this.berries), 3], [STAGE.FEED]: ['取得牠的信任', '慢慢走近，拋出星莓', Math.round(this.trust * 5), 3], [STAGE.SONG]: ['與 Ember 共鳴', '以風笛回應牠的旋律', this.song ? this.song.round : 0, 2], [STAGE.MOUNT]: ['騎上龍背', '靠近 Ember', 0, 0], [STAGE.RINGS]: ['風之試煉', '穿越所有風之環', this.rings.i, 10], [STAGE.BEACONS]: ['重燃五島烽火', '擊退蝕影守軍，再點燃高塔', B.beacons.filter((b) => b.lit).length, 5], [STAGE.BOSS]: ['噬光長蛇', this.combat.boss ? (this.combat.boss.nodes.some((n) => !n.dead) ? '擊碎背上的蝕核' : '攻擊頭部') : '騎上龍，升空迎戰', this.combat.boss ? this.combat.boss.nodes.filter((n) => n.dead).length : 0, 6], [STAGE.FINALE]: ['群島之心', '抬頭看看天空', 0, 0], [STAGE.FREE]: ['自由翱翔', `龍鑑 ${Object.keys(this.own).length} / 12，降落各島尋找野生龍`, 0, 0] }[this.stage];
+    const h = this.hud, B = this.world.build, O = { [STAGE.BERRY]: ['採集星莓', '草原上發著橘光的果實', Math.min(3, this.berries), 3], [STAGE.FEED]: ['取得牠的信任', '慢慢走近，拋出星莓', Math.round(this.trust * 5), 3], [STAGE.SONG]: ['與 Ember 共鳴', '以風笛回應牠的旋律', this.song ? this.song.round : 0, 2], [STAGE.MOUNT]: ['騎上龍背', '靠近 Ember', 0, 0], [STAGE.RINGS]: ['風之試煉', '穿越所有風之環', this.rings.i, 10], [STAGE.BEACONS]: ['重燃五島烽火', '擊退蝕影守軍，再點燃高塔', B.beacons.filter((b) => b.lit).length, 5], [STAGE.BOSS]: ['噬光長蛇', this.combat.boss ? (this.combat.boss.nodes.some((n) => !n.dead) ? '擊碎背上的蝕核' : '攻擊頭部') : '騎上龍，升空迎戰', this.combat.boss ? this.combat.boss.nodes.filter((n) => n.dead).length : 0, 6], [STAGE.FINALE]: ['群島之心', '抬頭看看天空', 0, 0], [STAGE.FREE]: ['自由翱翔', `龍鑑 ${Object.keys(this.own).length} / 24，降落各島尋找野生龍`, 0, 0] }[this.stage];
     h.objective(...O); const pr = this.song ? null : this.prm; h.prompt(isTouch ? '' : pr?.[0] || '', isTouch ? '' : pr?.[1] || ''); h.act(pr?.[2]);
     if (this.state !== 'foot') h.flight(this.f.speed, this.f.pos.y, this.f.stam);
     h.battle({ hp: this.f.hp / this.maxHp, meter: this.meter, name: this.dname, lv: this.me.lv, special: this.sp.special, show: this.stage >= STAGE.BEACONS, boss: this.combat.bossBar(), hurt: this.hurtFx }); h.lock(this.state === 'fly' ? this.lock : null, this.camera); h.damageTick(this.camera); h.codexCount(Object.keys(this.own).length, this.stage >= STAGE.MOUNT);
@@ -340,8 +344,8 @@ export class Game {
       f.fl = damp(f.fl ?? 0, flap, 6, dt); D.update(dt, { fly: 1 - land, speed: f.speed * (1 - land), flap: f.fl, turn: -this.input.move.x * (this.state === 'fly' ? 1 : 0), climb: f.pitch, jaw: d.jawT > 0 ? 1.1 : 0, glow: 0.8 + f.boost * 1.6, lookPitch: 0, squint: 0.22 });
       D.root.updateMatrixWorld(true); const a = this.state === 'fly' ? smooth(32, 60, f.speed) * 0.9 + Math.abs(f.roll) * 0.35 : 0; D.wingTips.forEach((w, i) => this.trails[i].update(w.getWorldPosition(V()), a, dt));
     }
-    if (this.state === 'foot' || this.state === 'title') { this.trails.forEach((t) => (t.m.material.uniforms.uA.value *= 0.9)); const p = this.p; this.reach = Math.max(0, (this.reach || 0) - dt); R.root.visible = this.state === 'foot'; R.root.position.copy(p.pos); R.root.rotation.set(0, p.yaw, 0); R.root.scale.setScalar(1.08); R.update(dt, { speed: p.speed, air: !p.ground, wind: p.speed + 2.4, reach: this.reach > 0, play: !!this.song }); } else {
-      D.root.updateMatrixWorld(true); const s = D.seat.getWorldPosition(V()), q = D.seat.getWorldQuaternion(new THREE.Quaternion()), k = this.state === 'mount' ? smooth(0.05, 0.62, this.tt) : 1; s.add(V(0, -0.8 * 1.08, 0).applyQuaternion(q));
+    if (this.state === 'foot' || this.state === 'title') { this.trails.forEach((t) => (t.m.material.uniforms.uA.value *= 0.9)); const p = this.p; this.reach = Math.max(0, (this.reach || 0) - dt); R.root.visible = this.state === 'foot'; R.root.position.copy(p.pos); R.root.rotation.set(0, p.yaw, 0); R.root.scale.setScalar(1.02); R.update(dt, { speed: p.speed, air: !p.ground, wind: p.speed + 2.4, reach: this.reach > 0, play: !!this.song }); } else {
+      D.root.updateMatrixWorld(true); const s = D.seat.getWorldPosition(V()), q = D.seat.getWorldQuaternion(new THREE.Quaternion()), k = this.state === 'mount' ? smooth(0.05, 0.62, this.tt) : 1; s.add(V(0, -0.89 * 1.02, 0).applyQuaternion(q));
       R.root.position.copy(k < 1 ? this.from.clone().lerp(s, k).add(V(0, Math.sin(k * Math.PI) * 1.5, 0)) : s); R.root.quaternion.setFromAxisAngle(UP, this.fromYaw || 0).slerp(q, k); R.update(dt, { ride: k > 0.6, air: k <= 0.6, wind: f.speed + 4, turn: -f.roll * 0.6, cheer: this.stage === STAGE.FINALE && this.finT > 2 && this.finT < 8 });
     }
   }
@@ -357,7 +361,7 @@ export class Game {
     } else {
       const f = this.f, sp = smooth(25, 75, f.speed); this.orbY = damp((this.orbY || 0) - i.look.x * 0.006, 0, i.lookIdle > 1 ? 2 : 0, dt); this.orbP = damp(clamp((this.orbP || 0) + i.look.y * 0.005, -0.8, 1.2), 0, i.lookIdle > 1 ? 2 : 0, dt);
       this.fy = (this.fy ?? f.yaw) + wrapAngle(f.yaw - (this.fy ?? f.yaw)) * (1 - Math.exp(-4.2 * dt)); this.fp = damp(this.fp ?? 0, f.pitch, 3.2, dt); if (this.state === 'mount' && this.tt < 0.05) { this.fy = this.camYaw; }
-      let ya = this.fy + this.orbY, pa = this.fp * 0.72 - this.orbP, r = (port ? 17 : 13) + sp * 3 + f.boost * 1.6;
+      let ya = this.fy + this.orbY, pa = this.fp * 0.72 - this.orbP, r = (port ? 16 : 11) + sp * 3 + f.boost * 1.6;
       if (this.stage === STAGE.FINALE && this.finT < 13) { ya += smooth(0, 2, this.finT) * (1 - smooth(11, 13, this.finT)) * (1.6 + this.finT * 0.22); pa -= 0.05; r += 5; }
       const dir = V(Math.sin(ya) * Math.cos(pa), Math.sin(pa), Math.cos(ya) * Math.cos(pa)); pos = f.pos.clone().addScaledVector(dir, -r).add(V(0, 3.9, 0)); look = f.pos.clone().addScaledVector(dir, 11).add(V(0, 1.9, 0)); fov = lerp(port ? 74 : 62, port ? 88 : 84, sp) + f.boost * 4; k = 14; roll = f.roll * 0.2;
     }

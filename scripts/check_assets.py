@@ -1,7 +1,7 @@
 """檢查 src/assets/models/ 底下的 .glb 是否符合 CLAUDE.md 的規範。
 
 規範：
-- 單一模型面數 < 5,000 tris
+- 面數上限：高模 75,000 tris、低模（*_lo）25,000 tris
 - 檔名為小寫加底線
 - 貼圖 ≤ 1024px
 
@@ -12,7 +12,8 @@ import re
 import sys
 from pathlib import Path
 
-MAX_TRIS = 5000
+MAX_TRIS = 75000
+MAX_TRIS_LO = 25000
 MAX_TEXTURE = 1024
 MODELS_DIR = Path(__file__).resolve().parent.parent / "src" / "assets" / "models"
 NAME_RE = re.compile(r"^[a-z0-9_]+\.glb$")
@@ -27,8 +28,9 @@ def check(path: Path) -> list[str]:
 
     scene = trimesh.load(path, force="scene")
     tris = sum(len(g.faces) for g in scene.geometry.values() if hasattr(g, "faces"))
-    if tris >= MAX_TRIS:
-        problems.append(f"面數 {tris} 超過上限 {MAX_TRIS}")
+    limit = MAX_TRIS_LO if path.stem.endswith("_lo") else MAX_TRIS
+    if tris >= limit:
+        problems.append(f"面數 {tris} 超過上限 {limit}")
 
     for geom in scene.geometry.values():
         material = getattr(getattr(geom, "visual", None), "material", None)

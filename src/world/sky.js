@@ -42,7 +42,7 @@ export class Sky {
               c += ac * band * ray * uNight * 0.5;
             }
           }
-          c += uSunCol * smoothstep(0.99935, 0.9997, s) * 22.0 * uDisc * (1.0 - uNight*0.6);
+          c += uSunCol * smoothstep(0.99935, 0.9997, s) * 14.0 * uDisc * (1.0 - uNight*0.6);
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -60,10 +60,10 @@ export class Sky {
     this.sun.shadow.normalBias = 0.16;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 520;
-    this.hemi = new THREE.HemisphereLight(0xbfdcff, 0x6d7a4a, 0.55);
+    this.hemi = new THREE.HemisphereLight(0xb4c8dc, 0x5a5644, 0.55);
     scene.add(this.sun, this.sun.target, this.hemi);
-    scene.fog = new THREE.FogExp2(0xffffff, 0.00058);
-    scene.environmentIntensity = 0.75;
+    scene.fog = new THREE.FogExp2(0xffffff, 0.00066);
+    scene.environmentIntensity = 1.0;
     this.pmrem = new THREE.PMREMGenerator(renderer);
     this.night = -1;
     this.setNight(0);
@@ -76,15 +76,15 @@ export class Sky {
     if (Math.abs(n - this.night) < 0.001 && Math.abs(storm - (this.storm ?? 0)) < 0.001) return;
     this.night = n; this.storm = storm;
     U.uNight.value = n;
-    U.uZenith.value.setRGB(0.03, 0.15, 0.5).lerp(new THREE.Color(0.008, 0.016, 0.075), n);
-    U.uHorizon.value.setRGB(0.42, 0.62, 0.8).lerp(new THREE.Color(0.2, 0.15, 0.27), n);
-    U.uSunCol.value.setRGB(1.0, 0.74, 0.46).lerp(new THREE.Color(0.55, 0.22, 0.16), n);
-    U.uSun.value.set(-0.55, 0.42 - n * 0.3, -0.72).normalize();
+    U.uZenith.value.setRGB(0.035, 0.12, 0.33).lerp(new THREE.Color(0.008, 0.016, 0.075), n);
+    U.uHorizon.value.setRGB(0.4, 0.5, 0.6).lerp(new THREE.Color(0.2, 0.15, 0.27), n);
+    U.uSunCol.value.setRGB(1.0, 0.72, 0.45).lerp(new THREE.Color(0.55, 0.22, 0.16), n);
+    U.uSun.value.set(-0.8, 0.52 - n * 0.38, -0.2).normalize();
     if (storm > 0) { U.uZenith.value.lerp(new THREE.Color(0.05, 0.02, 0.13), storm * 0.9); U.uHorizon.value.lerp(new THREE.Color(0.42, 0.15, 0.32), storm * 0.85); U.uSunCol.value.lerp(new THREE.Color(1.0, 0.3, 0.35), storm); }
     this.scene.fog.color.copy(U.uHorizon.value).multiplyScalar(0.95);
     this.sun.color.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(0.62, 0.55, 0.95), n);
-    this.sun.intensity = (4.3 - n * 2.4) * (1 - storm * 0.45);
-    this.hemi.intensity = 0.55 + n * 1.0 + storm * 0.5;
+    this.sun.intensity = (4.4 - n * 2.6) * (1 - storm * 0.45);
+    this.hemi.intensity = 0.75 + n * 0.75 + storm * 0.5;
     if (this.cloudMat) this.cloudMat.uniforms.uShade.value = n;
   }
 

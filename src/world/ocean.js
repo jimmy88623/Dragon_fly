@@ -18,7 +18,7 @@ export class Ocean {
     g.setIndex(idx);
     this.mat = new THREE.ShaderMaterial({
       transparent: true,
-      uniforms: { ...U, uMap: { value: terrain.mapTex }, uHalf: { value: terrain.mapHalf }, uDens: { value: 0.00058 } },
+      uniforms: { ...U, uMap: { value: terrain.mapTex }, uHalf: { value: terrain.mapHalf }, uDens: { value: 0.00066 } },
       vertexShader: `uniform float uTime; varying vec3 vW;
         void main(){
           vec3 p = (modelMatrix*vec4(position,1.0)).xyz;
@@ -39,8 +39,8 @@ export class Ocean {
           vec2 uv = p/uHalf*0.5+0.5;
           float land = (uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.) ? -16.0 : texture2D(uMap, uv).r;
           float depth = max(vW.y - land, 0.0);
-          vec3 day = mix(vec3(0.045,0.46,0.46), vec3(0.006,0.085,0.17), 1.0-exp(-depth*0.2));
-          day = mix(vec3(0.30,0.60,0.50), day, 1.0-exp(-depth*0.75));
+          vec3 day = mix(vec3(0.03,0.20,0.20), vec3(0.004,0.034,0.06), 1.0-exp(-depth*0.2));
+          day = mix(vec3(0.20,0.30,0.24), day, 1.0-exp(-depth*0.75));
           vec3 body = day * mix(1.0, 0.16, uNight);
           float fres = 0.02 + 0.98*pow(1.0-max(dot(n,v),0.0), 5.0);
           fres = min(fres, 0.72);
@@ -48,7 +48,7 @@ export class Ocean {
           vec3 refl = skyBase(normalize(r));
           vec3 c = mix(body, refl, fres);
           // 浪峰透光
-          c += vec3(0.02,0.16,0.14)*(1.0-uNight)*smoothstep(0.25,0.9,vW.y)*max(dot(-v,uSun)*0.5+0.5,0.0);
+          c += vec3(0.01,0.07,0.06)*(1.0-uNight)*smoothstep(0.25,0.9,vW.y)*max(dot(-v,uSun)*0.5+0.5,0.0);
           float sp = pow(max(dot(reflect(-v, n), uSun), 0.0), 260.0);
           c += uSunCol * sp * 9.0;
           // 岸邊浪花
@@ -58,7 +58,7 @@ export class Ocean {
           foam = max(foam, smoothstep(1.1, 0.1, depth)*smoothstep(0.3,0.6,f2));
           foam = max(foam, smoothstep(0.66,0.8,texture2D(uNoise,p*0.012+t*0.004).r*0.55+f2*0.5)*0.16);
           foam *= smoothstep(1100.0, 200.0, dist);
-          c = mix(c, vec3(0.92,0.96,1.0)*mix(0.95,0.28,uNight), clamp(foam,0.0,0.92));
+          c = mix(c, vec3(0.80,0.84,0.86)*mix(0.8,0.28,uNight), clamp(foam,0.0,0.92));
           c = mix(c, fogTint(uHorizon*0.95, -toC), fogAmount(-toC, cameraPosition.y, uDens));
           gl_FragColor = vec4(c, smoothstep(0.0, 0.9, depth));
           #include <tonemapping_fragment>

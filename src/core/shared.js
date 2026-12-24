@@ -5,7 +5,7 @@ import { makeNoiseTexture } from './noise.js';
 export const U = {
   uTime: { value: 0 },
   uNoise: { value: makeNoiseTexture() },
-  uSun: { value: new THREE.Vector3(-0.55, 0.42, -0.72).normalize() },
+  uSun: { value: new THREE.Vector3(-0.8, 0.52, -0.2).normalize() },
   uSunCol: { value: new THREE.Color(1.0, 0.74, 0.46) },
   uZenith: { value: new THREE.Color(0.03, 0.15, 0.5) },
   uHorizon: { value: new THREE.Color(0.42, 0.62, 0.8) },
@@ -44,7 +44,7 @@ float fogAmount(vec3 dir, float camY, float density){
 }
 vec3 fogTint(vec3 base, vec3 dir){
   vec2 h = normalize(dir.xz + 1e-5);
-  float s = max(dot(h, vec2(-0.607, -0.795)), 0.0);
+  float s = max(dot(h, vec2(-0.970, -0.243)), 0.0);
   return base * mix(vec3(0.86, 0.95, 1.06), vec3(1.42, 1.12, 0.86), pow(s, 4.0));
 }
 `;
@@ -64,8 +64,8 @@ export function pickQuality() {
   const touch = window.matchMedia('(pointer: coarse)').matches;
   const tier = url || (touch ? 'low' : 'high');
   return {
-    high: { tier, dpr: 1.75, shadow: 2048, grass: 60000, grassTile: 84, trees: 1, grid: 1, post: true, clouds: 46, touch },
-    medium: { tier, dpr: 1.25, shadow: 1536, grass: 30000, grassTile: 70, trees: 0.7, grid: 0.8, post: true, clouds: 32, touch },
-    low: { tier, dpr: 1.25, shadow: 1024, grass: 12000, grassTile: 46, trees: 0.45, grid: 0.6, post: true, clouds: 22, touch },
+    high: { tier, dpr: 1.75, shadow: 2048, grass: 90000, grassTile: 78, trees: 1, grid: 1, post: true, clouds: 46, touch },
+    medium: { tier, dpr: 1.25, shadow: 1536, grass: 45000, grassTile: 64, trees: 0.7, grid: 0.8, post: true, clouds: 32, touch },
+    low: { tier, dpr: 1.25, shadow: 1024, grass: 15000, grassTile: 40, trees: 0.45, grid: 0.6, post: true, clouds: 22, touch },
   }[tier] ?? { tier: 'high', dpr: 1.5, shadow: 2048, grass: 40000, grassTile: 80, trees: 1, grid: 1, post: true, clouds: 40, touch };
 }

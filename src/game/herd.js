@@ -1,17 +1,22 @@
 import * as THREE from 'three';
 import { damp, clamp, wrapAngle } from '../core/noise.js';
 import { DragonModel, PIVOT_Y } from '../actors/dragon.js';
-import { SPECIES } from '../actors/species.js';
+import { SPECIES, ORDER } from '../actors/species.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** 各島棲息點（相對島中心） */
-const SPOT = { ember: [-46, 66], moss: [-86, -70], plume: [-35, 81], frost: [-147, 65], stone: [-54, -98] };
-
+/** 為龍種在島上找一塊平坦開闊、走得到又不擁擠的棲地 */
+function habitat(world, I, taken) {
+  const T = world.terrain, trees = world.veg.trees.filter((t) => Math.hypot(t.x - I.x, t.z - I.z) < I.r), bc = world.build.beacons.find((b) => b.id === I.id); let best = null, bs = 1e9;
+  for (let dx = -I.r * 0.72; dx < I.r * 0.72; dx += 5) for (let dz = -I.r * 0.72; dz < I.r * 0.72; dz += 5) {
+    const x = I.x + dx, z = I.z + dz, h = T.heightOn(I, x, z); if (h < 6 || h > 55) continue; if (bc && Math.hypot(bc.base.x - x, bc.base.z - z) < 24) continue; if (I.id === 'home' && (Math.hypot(x, z - 40) < 40 || Math.hypot(x - 66, z) < 46)) continue; if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < 58)) continue; if (world.build.colliders.some((c) => Math.hypot(c.x - x, c.z - z) < c.r + 9)) continue;
+    let lo = 99, hi = -99; for (let a = 0; a < 10; a++) for (const r of [7, 14]) { const q = T.heightOn(I, x + Math.cos(a * 0.628) * r, z + Math.sin(a * 0.628) * r); lo = Math.min(lo, q); hi = Math.max(hi, q); } if (lo < 4) continue; const sc = hi - lo + trees.filter((t) => Math.hypot(t.x - x, t.z - z) < 10).length * 0.9; if (sc < bs) { bs = sc; best = new THREE.Vector3(x, 0, z); }
+  } return best;
+}
 /** 野生龍：每次出現都重新決定是否為異色 */
 export class Herd {
   constructor(game) {
     this.g = game; this.list = [];
-    for (const id in SPOT) { const I = game.world.terrain.islands.find((i) => i.id === SPECIES[id].home), [dx, dz] = SPOT[id]; this.list.push({ id, sp: SPECIES[id], home: V(I.x + dx, 0, I.z + dz), pos: V(), yaw: 0, speed: 0, state: 'gone', timer: 0, look: V(), jaw: 0, crouch: 0, alert: 0, glowHit: 0 }); }
+    const taken = []; for (const id of ORDER) { if (!SPECIES[id].home) continue; const I = game.world.terrain.islands.find((i) => i.id === SPECIES[id].home), home = habitat(game.world, I, taken); if (!home) continue; taken.push(home); this.list.push({ id, sp: SPECIES[id], home, pos: V(), yaw: 0, speed: 0, state: 'gone', timer: 0, look: V(), jaw: 0, crouch: 0, alert: 0, glowHit: 0 }); }
   }
   reset() { for (const w of this.list) { w.model?.dispose(); w.model = null; w.state = 'gone'; w.timer = 0; } }
   #appear(w) {

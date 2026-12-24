@@ -6,12 +6,17 @@ import { Vegetation } from './vegetation.js';
 import { Structures } from './structures.js';
 import { Life } from './life.js';
 import { Details } from './details.js';
+import { assets } from '../core/assets.js';
+import { ORDER } from '../actors/species.js';
 
 /** 世界總管：依序建立並回報載入進度 */
 export class World {
   static async create(scene, renderer, q, progress) {
     const w = new World();
     const step = async (p, msg, fn) => { progress(p, msg); await new Promise((r) => setTimeout(r, 16)); fn(); };
+    // 先備妥材質與必要模型；其餘龍種的高模於背景載入
+    progress(0.02, '載入材質與雕塑…'); assets.lowOnly = q.tier === 'low'; await assets.textures(q.touch ? 2 : 8);
+    await Promise.all([assets.model('human_lo'), ...(q.tier === 'low' ? [] : [assets.model('human')]), assets.loadDragon('ember'), ...ORDER.map((id) => assets.loadDragon(id, false))]);
     await step(0.05, '調和天光…', () => { w.sky = new Sky(scene, renderer, q); });
     await step(0.2, '升起群島…', () => { w.terrain = new Terrain(scene, q); });
     await step(0.5, '注入海潮…', () => { w.ocean = new Ocean(scene, w.terrain); });

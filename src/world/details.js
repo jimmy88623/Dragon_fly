@@ -4,8 +4,9 @@ import { U } from '../core/shared.js';
 import { mulberry32, noise2, fbm, damp, wrapAngle } from '../core/noise.js';
 import { leafyGeometry, geo, flat } from './vegetation.js';
 import { RiderModel } from '../actors/rider.js';
+import { builtMaterial } from './materials.js';
 
-const WOOD = 0x6e4a2e, WOOD2 = 0x94693f, STONE = 0x9a958a, STONE2 = 0x77756f, RED = 0xb8402f, GOLD = 0xe0b04a, CREAM = 0xf3e6c8;
+const WOOD = 0x4a3422, WOOD2 = 0x6e5236, STONE = 0x9a958a, STONE2 = 0x77756f, RED = 0x7c3426, GOLD = 0xa88440, CREAM = 0xc4b898;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 function fernGeometry() {
@@ -42,8 +43,9 @@ export class Details {
   onPath(I, x, z, r) { for (const [a, b, c, d] of I.paths) { const vx = c - a, vz = d - b, px = x - I.x - a, pz = z - I.z - b, t = Math.max(0, Math.min(1, (px * vx + pz * vz) / (vx * vx + vz * vz))); if (Math.hypot(px - vx * t, pz - vz * t) < r) return true; } return false; }
 
   #scatter(I, count, rng, test) {
+    if (this.q.touch) count *= 0.55;
     const out = [], n = new THREE.Vector3();
-    for (let i = 0; i < count; i++) { const a = rng() * 6.283, r = Math.sqrt(rng()) * I.r * 1.04, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r, y = this.T.heightOn(I, x, z), s = test(x, y, z, this.T.normalAt(x, z, n).y, rng); if (!s || this.onPath(I, x, z, 3)) continue; out.push({ x, y, z, r: rng() * 6.283, ...s }); }
+    for (let i = 0; i < count; i++) { const a = rng() * 6.283, r = Math.sqrt(rng()) * I.r * 1.04, x = I.x + Math.cos(a) * r, z = I.z + Math.sin(a) * r, y = this.T.heightOn(I, x, z), s = test(x, y, z, this.T.normalAt(x, z, n).y, rng); if (!s || (I.id === 'home' && Math.hypot(x, z - 40) < 34) || this.onPath(I, x, z, 3)) continue; out.push({ x, y, z, r: rng() * 6.283, ...s }); }
     return out;
   }
   #undergrowth() {
@@ -52,13 +54,13 @@ export class Details {
     const shroom = kitGeo((k) => { for (const [x, z, h, r] of [[0, 0, 0.42, 0.24], [0.3, 0.12, 0.28, 0.16], [-0.16, 0.26, 0.2, 0.12]]) { k.add(G.cyl(r * 0.25, r * 0.34, h, 8), 0xf4ead4, [x, h / 2, z]); k.add(G.lathe([[0, r * 0.75], [r * 0.6, r * 0.55], [r, 0.02], [r * 0.7, -0.02], [0, 0.03]], 12), 0xffffff, [x, h, z]); } });
     const log = kitGeo((k) => { k.add(G.cyl(0.34, 0.4, 3.6, 10), 0x6b4a30, [0, 0.3, 0], [0, 0, Math.PI / 2], [1, 1, 1], 0.2); k.add(G.cyl(0.3, 0.3, 3.64, 10), 0xc49a68, [0, 0.3, 0], [0, 0, Math.PI / 2]); k.add(G.cyl(0.09, 0.13, 0.9, 6), 0x6b4a30, [0.5, 0.7, 0.1], [0.3, 0, -0.5]); for (let i = 0; i < 6; i++) k.add(G.sph(0.24, 7, 5), 0x6f9a3c, [i * 0.5 - 1.3, 0.62, (i % 2) * 0.16 - 0.08], [0, 0, 0], [1.3, 0.3, 1]); });
     const stump = kitGeo((k) => { k.add(G.cyl(0.46, 0.66, 0.75, 11), 0x6b4a30, [0, 0.3, 0], [0, 0, 0], [1, 1, 1], 0.2); k.add(G.cyl(0.44, 0.44, 0.04, 11), 0xd0a870, [0, 0.69, 0]); });
-    const col = { home: [0x4f8a2c, 0x74a83a], pine: [0x2f6a3a, 0x4c8a4a], blossom: [0x5a9440, 0xe88aa8], frost: [0x4d7a56, 0x9ab8a8], mesa: [0xb87a2a, 0xc8502a], ruin: [0x3f8a50, 0x6fae5a] };
+    const col = { home: [0x6a803c, 0x8c964a], pine: [0x506a40, 0x6a7c4a], blossom: [0x6c8246, 0xd8a4a8], frost: [0x647a66, 0xa0ac98], mesa: [0xb4843c, 0xb4623a], ruin: [0x587446, 0x7c9054] };
     for (const I of this.T.islands) {
       const rng = mulberry32(I.seed * 13), wood = (x, z) => fbm(x * 0.018, z * 0.018, 3, I.seed), C = col[I.id];
       inst(bush, leafM, this.#scatter(I, 900 * q, rng, (x, y, z, n, r) => y > 4.5 && y < 78 && n > 0.76 && wood(x, z) > 0.4 && { s: 0.7 + r() * 1.1, c: C[r() > 0.7 ? 1 : 0], v: 0.8 + r() * 0.4 }), !this.q.touch);
-      inst(fern, plain, this.#scatter(I, 1300 * q, rng, (x, y, z, n, r) => I.id !== 'mesa' && y > 4.5 && y < 60 && n > 0.8 && wood(x, z) > 0.47 && { s: 0.8 + r() * 1.0, c: I.id === 'frost' ? 0x7aa890 : 0x5f9a38, v: 0.8 + r() * 0.4 }), false);
-      inst(tuft, plain, this.#scatter(I, 1100 * q, rng, (x, y, z, n, r) => y > 3.4 && y < 45 && n > 0.82 && noise2(x * 0.05, z * 0.05, 31) > 0.56 && { s: 0.7 + r() * 0.8, c: [0xcdb85a, 0xa8b84a, 0xd8c890][Math.floor(r() * 3)] }), false);
-      inst(shroom, solid, this.#scatter(I, (I.id === 'pine' ? 900 : 260) * q, rng, (x, y, z, n, r) => I.id !== 'mesa' && y > 5 && y < 50 && n > 0.84 && wood(x, z) > 0.5 && { s: 0.8 + r() * 1.5, c: [0xe2543a, 0xe8b060, 0xb08ae0][Math.floor(r() * 3)] }), false);
+      inst(fern, plain, this.#scatter(I, 1300 * q, rng, (x, y, z, n, r) => I.id !== 'mesa' && y > 4.5 && y < 60 && n > 0.8 && wood(x, z) > 0.47 && { s: 0.8 + r() * 1.0, c: I.id === 'frost' ? 0x647864 : 0x4e6430, v: 0.8 + r() * 0.4 }), false);
+      inst(tuft, plain, this.#scatter(I, 1100 * q, rng, (x, y, z, n, r) => y > 3.4 && y < 45 && n > 0.82 && noise2(x * 0.05, z * 0.05, 31) > 0.56 && { s: 0.7 + r() * 0.8, c: [0x94844c, 0x7c8244, 0xa0946c][Math.floor(r() * 3)] }), false);
+      inst(shroom, solid, this.#scatter(I, (I.id === 'pine' ? 900 : 260) * q, rng, (x, y, z, n, r) => I.id !== 'mesa' && y > 5 && y < 50 && n > 0.84 && wood(x, z) > 0.5 && { s: 0.8 + r() * 1.5, c: [0x9c4430, 0xb08c5c, 0x7c6c84][Math.floor(r() * 3)] }), false);
       inst(log, solid, this.#scatter(I, 60 * q, rng, (x, y, z, n, r) => y > 5 && y < 40 && n > 0.92 && wood(x, z) > 0.46 && { s: 0.8 + r() * 0.5 })); inst(stump, solid, this.#scatter(I, 80 * q, rng, (x, y, z, n, r) => y > 5 && y < 45 && n > 0.9 && wood(x, z) > 0.44 && { s: 0.7 + r() * 0.6 }));
     }
   }
@@ -129,8 +131,8 @@ export class Details {
     const x = I.x + 44, z = I.z + 40, y = this.h(x, z), k = this.k; k.push([x, y - 0.4, z], -2.4); k.add(G.box(5, 1.4, 5), STONE2, [0, 0.4, 0], [0, 0, 0], [1, 1, 1], 0.12); k.add(G.lathe([[1.9, 1], [1.5, 2.4], [1.1, 4.2], [1.5, 5.2], [1.1, 6.4], [0, 6.8]], 9), STONE, [0, 0, 0], [0, 0, 0.05], [1, 1, 1], 0.1); for (const s of [-1, 1]) k.add(G.cone(0.5, 5.6, 5), STONE, [s * 2.1, 5.2, -0.6], [-0.5, 0, s * -0.7]); k.pop(); this.B.colliders.push({ x, z, r: 2.6, y0: y - 2, y1: y + 7 });
   }
   #life() {
-    const looks = [[60, 6, { coat: 0x3a7a6a, coatD: 0x20503f, hair: 0x6a3a20, scarf: 0xe8c060, goggles: false }, 1.06, '市集老闆娘', '聽說每座島都棲息著不同的龍。慢慢走近，牠們最怕奔跑的腳步聲。'], [44, 11, { coat: 0x7a4a8a, coatD: 0x4a2a5a, hair: 0xd8d0c8, scarf: 0x5a8ac0 }, 1.0, '老守風人', '偶爾會出現毛色截然不同的龍，我們稱作「異色」。夜裡更容易遇見。'], [90, 24, { coat: 0xb8623a, coatD: 0x7a3a20, hair: 0x2a2020, scarf: 0x8ac04a, goggles: false }, 1.1, '農夫阿穗', '烽火塔被蝕影盤據了。先把牠們趕走，護盾才會消失。'], [10, 60, { coat: 0x3a5a9a, coatD: 0x24386a, hair: 0xb8602a, scarf: 0xf0f0e0, goggles: false }, 0.78, '小風', '翻滾的時候什麼都打不到你喔！我練習了一百次！'], [70, 116, { coat: 0x5a6a7a, coatD: 0x3a4654, hair: 0x8a8a90, scarf: 0xc84a3a, goggles: false }, 1.08, '船夫', '擊中敵人會累積絕招。每一種龍的絕招都不一樣，換著騎看看吧。']];
-    for (const [x, z, look, s, name, line] of looks) { const m = new RiderModel(look); m.root.scale.setScalar(s * 1.05); this.scene.add(m.root); this.npcs.push({ m, name, line, home: V(x, 0, z), pos: V(x, this.h(x, z), z), yaw: Math.random() * 6, speed: 0, t: Math.random() * 5, goal: null }); }
+    const looks = [[60, 6, { coat: 0x3a4c44, coatD: 0x20503f, hair: 0x6a3a20, scarf: 0xa88850, hat: true }, 1.0, '市集老闆娘', '聽說每座島都棲息著不同的龍。慢慢走近，牠們最怕奔跑的腳步聲。'], [44, 11, { coat: 0x4c3a4c, coatD: 0x4a2a5a, hair: 0xd8d0c8, scarf: 0x4a5c70 }, 0.99, '老守風人', '偶爾會出現毛色截然不同的龍，我們稱作「異色」。夜裡更容易遇見。'], [90, 24, { coat: 0x6c4630, coatD: 0x7a3a20, hair: 0x2a2020, scarf: 0x5c6a3c, hat: true }, 1.04, '農夫阿穗', '烽火塔被蝕影盤據了。先把牠們趕走，護盾才會消失。'], [10, 60, { coat: 0x36465c, coatD: 0x24386a, hair: 0xb8602a, scarf: 0xb8b4a4 }, 0.76, '小風', '翻滾的時候什麼都打不到你喔！我練習了一百次！'], [70, 116, { coat: 0x40484e, coatD: 0x3a4654, hair: 0x8a8a90, scarf: 0x7c3428 }, 1.03, '船夫', '擊中敵人會累積絕招。每一種龍的絕招都不一樣，換著騎看看吧。']];
+    for (const [x, z, look, s, name, line] of looks) { const m = new RiderModel(look, false); m.root.scale.setScalar(s * 1.05); this.scene.add(m.root); this.npcs.push({ m, name, line, home: V(x, 0, z), pos: V(x, this.h(x, z), z), yaw: Math.random() * 6, speed: 0, t: Math.random() * 5, goal: null }); }
     // 雲羊
     const body = kitGeo((k) => { for (let i = 0; i < 15; i++) { const a = i * 2.4, y = 0.2 + (i / 15) * 0.75; k.add(G.sph(0.32, 8, 6), 0xffffff, [Math.cos(a) * 0.32, 0.55 + y * 0.6, Math.sin(a) * 0.48]); } k.add(G.sph(0.24, 9, 7), 0x4a4048, [0, 0.98, 0.78], [0.3, 0, 0], [0.85, 0.9, 1.3]); for (const x of [-1, 1]) { k.add(G.sph(0.1, 6, 5), 0x4a4048, [0.26 * x, 1.06, 0.66], [0, 0, -0.5 * x], [1.6, 0.6, 1]); k.add(G.tor(0.12, 0.045, 5, 10, 4), 0xd8b070, [0.2 * x, 1.22, 0.66], [0, 1.57, 0]); k.add(G.sph(0.035, 5, 4), 0xffffff, [0.13 * x, 1.05, 1.0]); for (const z of [-0.32, 0.34]) k.add(G.cyl(0.06, 0.05, 0.6, 6), 0x4a4048, [0.2 * x, 0.28, z]); } k.add(G.sph(0.24, 8, 6), 0xffffff, [0, 1.2, 0.62]); });
     const sm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), rng = mulberry32(2); for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(body, sm), x = -30 + rng() * 44, z = 34 + rng() * 34; m.castShadow = true; m.scale.setScalar(0.85 + rng() * 0.35); this.scene.add(m); this.sheep.push({ m, home: V(x, 0, z), pos: V(x, 0, z), yaw: rng() * 6, t: rng() * 6, goal: null, hop: 0 }); }
@@ -145,7 +147,7 @@ export class Details {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` })); this.wm.frustumCulled = false; this.wm.renderOrder = 8; this.scene.add(this.wm);
-    this.types = { blossom: [0xffb8c8, 1.7, 95, 1, 0.95], frost: [0xffffff, 2.6, 62, 0, 0.9], mesa: [0xff7a2a, -1.6, 40, 0, 0.95], pine: [0xc8f08a, 0.5, 44, 0, 0.7], ruin: [0x8af0ff, -0.7, 44, 0, 0.7], home: [0xffffff, 0.5, 46, 0, 0.42] };
+    this.types = { blossom: [0xe0b4b8, 1.7, 70, 1, 0.9], frost: [0xe8ecf0, 2.6, 46, 0, 0.75], mesa: [0xff7a2a, -1.6, 40, 0, 0.95], pine: [0xc8f08a, 0.5, 44, 0, 0.7], ruin: [0x8af0ff, -0.7, 44, 0, 0.7], home: [0xffffff, 0.5, 46, 0, 0.42] };
   }
 
   update(dt, focus, night, fx, talk) {
