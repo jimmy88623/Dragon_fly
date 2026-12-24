@@ -27,7 +27,7 @@ async function boot() {
 
   // ---- 龍鑑 ----
   const codex = new Codex(renderer, (id, rare) => { if (game.swap(id, rare)) book(false); });
-  const book = (on) => { if (on && (game.stage < 3 || game.song || game.state === 'mount' || game.state === 'land')) return; paused = on; input.keys.clear(); on ? codex.open(game.own, game.cur) : codex.close(); };
+  const book = (on) => { if (on && (game.stage < 3 || game.tame || game.state === 'mount' || game.state === 'land')) return; paused = on; input.keys.clear(); on ? codex.open(game.own, game.cur) : codex.close(); };
   $('codex-btn').onclick = () => book(true); $('codex-x').onclick = () => book(false); $('codex').onclick = (e) => { if (e.target.id === 'codex') book(false); };
 
   // ---- 選單 ----

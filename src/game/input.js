@@ -8,7 +8,7 @@ export class Input {
     const map = { KeyE: 'act', Enter: 'act', Space: 'jump', KeyF: 'fire', KeyQ: 'roll', KeyR: 'special', Tab: 'codex', KeyB: 'codex', KeyM: 'mute', KeyH: 'help', Escape: 'help', KeyI: 'invert' };
     addEventListener('keydown', (e) => {
       if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (!e.repeat) { if (map[e.code]) this.hit.add(map[e.code]); if (['KeyA', 'ArrowLeft'].includes(e.code)) this.hit.add('n0'); if (['KeyW', 'ArrowUp'].includes(e.code)) this.hit.add('n1'); if (['KeyD', 'ArrowRight'].includes(e.code)) this.hit.add('n2'); }
+      if (!e.repeat) { if (map[e.code]) this.hit.add(map[e.code]); }
       this.keys.add(e.code);
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));

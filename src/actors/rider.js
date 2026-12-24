@@ -92,9 +92,9 @@ export class RiderModel {
     if (a.ride) {
       const lean = 0.32 + clamp((a.wind - 18) / 45) * 0.5;
       P.set('hips', lean * 0.45); P.set('spine', lean * 0.4 + br, 0, -a.turn * 0.18); P.set('chest', lean * 0.3 + br, -a.turn * 0.2, -a.turn * 0.12);
-      P.set('neck', -lean * 0.4); P.set('head', -lean * 0.55, a.turn * 0.4, 0);
+      P.set('neck', -lean * 0.4); P.set('head', -lean * 0.55, a.turn * 0.4, 0); if (a.rodeo) { P.addTo('spine', a.rodeo.p, 0, a.rodeo.r); P.addTo('chest', a.rodeo.p * 0.6, 0, a.rodeo.r * 0.7); P.addTo('head', -a.rodeo.p, 0, -a.rodeo.r * 0.8); }
       for (const [S, x] of [['L', 1], ['R', -1]]) {
-        P.set('lu' + S, -1.0 - lean * 0.45, 0, 0.86 * x); P.set('ll' + S, 1.42, 0, -0.5 * x); P.set('ft' + S, 0.15, 0, 0);
+        P.set('lu' + S, -1.28 - lean * 0.45, 0, 0.62 * x); P.set('ll' + S, 1.95 - lean * 0.1, 0, -0.42 * x); P.set('ft' + S, -0.3 + lean * 0.1, 0, 0);
         P.set('au' + S, -0.95 - lean * 0.35 + (a.cheer ? -1.7 : 0), 0, (a.cheer ? 0.5 : -0.1) * x); P.set('al' + S, a.cheer ? -0.3 : -0.55, 0, -0.18 * x); P.set('hd' + S, 0.25);
       }
     } else if (a.air) {
@@ -113,7 +113,6 @@ export class RiderModel {
       P.set('auL', s1 * A * 0.8, 0, 0.04); P.set('auR', -s1 * A * 0.8, 0, -0.04);
       P.set('alL', -0.15 - run * 1.15); P.set('alR', -0.15 - run * 1.15);
       if (a.reach) { P.set('auR', -1.42, 0, 0.12); P.set('alR', -0.12); P.set('hdR', -0.5); P.set('spine', 0.14); }
-      if (a.play) { for (const [S, x] of [['L', 1], ['R', -1]]) { P.set('au' + S, -0.95, 0.5 * x * -1, 0.25 * x); P.set('al' + S, -1.75, 0, -0.35 * x); } P.set('head', 0.1 + Math.sin(t * 3) * 0.04, 0, Math.sin(t * 2.2) * 0.06); }
     }
     // 圍巾隨風
     const wind = a.wind ?? sp, lift = clamp(wind / 9);

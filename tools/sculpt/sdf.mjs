@@ -50,7 +50,10 @@ export class Sculpt {
       if (s !== F[id(i + 1, j, k)] < 0) quad(map[id(i, j - 1, k - 1)], map[id(i, j, k - 1)], map[id(i, j, k)], map[id(i, j - 1, k)], !s);
       if (s !== F[id(i, j + 1, k)] < 0) quad(map[id(i - 1, j, k - 1)], map[id(i - 1, j, k)], map[id(i, j, k)], map[id(i, j, k - 1)], !s);
       if (s !== F[id(i, j, k + 1)] < 0) quad(map[id(i - 1, j - 1, k)], map[id(i, j - 1, k)], map[id(i, j, k)], map[id(i - 1, j, k)], !s); }
-    return this.#finish(V, I);
+    // 去除過細尖端斷裂產生的碎片，只留大塊連通網格
+    const par = Int32Array.from({ length: V.length / 3 }, (_, i) => i), root = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }; for (let i = 0; i < I.length; i += 3) { par[root(I[i])] = root(I[i + 1]); par[root(I[i + 1])] = root(I[i + 2]); }
+    const cnt = new Map(); for (let i = 0; i < par.length; i++) { const a = root(i); cnt.set(a, (cnt.get(a) ?? 0) + 1); } const re = new Int32Array(par.length).fill(-1), V2 = [], I2 = []; for (let i = 0; i < par.length; i++) if (cnt.get(root(i)) > 160) { re[i] = V2.length / 3; V2.push(V[i * 3], V[i * 3 + 1], V[i * 3 + 2]); } for (let i = 0; i < I.length; i += 3) if (re[I[i]] >= 0) I2.push(re[I[i]], re[I[i + 1]], re[I[i + 2]]);
+    return this.#finish(V2, I2);
   }
   grad(x, y, z, e = 0.004) { const a = this.eval(x + e, y, z) - this.eval(x - e, y, z), b = this.eval(x, y + e, z) - this.eval(x, y - e, z), c = this.eval(x, y, z + e) - this.eval(x, y, z - e), l = hypot(a, b, c) || 1; return [a / l, b / l, c / l]; }
   /** 貼合等值面、計算環境遮蔽、曲率、蒙皮權重與材質遮罩 */

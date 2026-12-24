@@ -13,6 +13,12 @@ export const PIVOT_Y = 1.6;
 export const SEAT = new THREE.Vector3(0, 2.36, 0.2);
 const M = (p, r = [0, 0, 0], s = [1, 1, 1]) => new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s));
 
+/** 自然界的皮膚：壓低彩度與明度（眼睛與發光色保留） */
+const toned = new Map();
+function natural(p) {
+  if (toned.has(p)) return toned.get(p); const o = { ...p }, H = {}, c = new THREE.Color(); for (const [k, s, l] of [['back', 0.7, 0.85], ['mid', 0.66, 0.92], ['belly', 0.7, 0.68], ['mark', 0.9, 0.7], ['horn', 0.75, 0.72], ['wing', 0.72, 0.62], ['wingTip', 0.72, 0.66], ['leaf', 0.85, 0.8]]) { c.setHex(p[k]).getHSL(H); o[k] = c.setHSL(H.h, H.s * s, H.l * l).getHex(); } toned.set(p, o); return o;
+}
+
 /** 葉片形薄片（背鰭、耳鰭、尾扇） */
 function leaf(len, wid, bend = 0.15) {
   const g = new THREE.PlaneGeometry(1, 1, 6, 9), p = g.attributes.position;
@@ -31,7 +37,7 @@ function leaf(len, wid, bend = 0.15) {
 export class DragonModel {
   constructor(id = 'ember', { rare = false, hero = true } = {}) {
     this.id = id; this.rare = rare; this.sp = SPECIES[id]; this.hero = hero;
-    const pal = (this.pal = rare ? this.sp.rare : this.sp.pal);
+    const pal = (this.pal = natural(rare ? this.sp.rare : this.sp.pal));
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ';
     this.inner = new THREE.Group(); this.inner.position.y = -PIVOT_Y; this.root.add(this.inner);
     this.t = Math.random() * 10; this.flapPhase = 0; this.walk = 0; this.fold = 1; this.jaw = 0; this.blinkT = 2; this.lookYaw = 0; this.lookPitch = 0;
@@ -42,8 +48,8 @@ export class DragonModel {
   #build(pal, hero) {
     const F = this.sp.feat, K = this.sp.shape, sc = this.sp.sculpt, warp = makeWarp(K), s = (this.sb = new SkinBuilder(warp)), rng = mulberry32(this.id.length * 77 + 5);
     for (const [n, p, par] of dragonBones(this.sp.plan)) s.bone(n, p, par);
-    this.b = s.map; const at = (bone, ...p) => warp(new THREE.Vector3(...p)).sub(s.rest[bone]);
-    const back = C(pal.back), mid = C(pal.mid), horn = C(pal.horn), leafC = C(pal.leaf), tmp = new THREE.Color(), H = { head: 1 }, ivory = C(0xd8ccae), wingless = this.wingless;
+    this.b = s.map; for (const S of ['L', 'R']) s.map['w1' + S].rotation.order = 'ZYX'; const at = (bone, ...p) => warp(new THREE.Vector3(...p)).sub(s.rest[bone]);
+    const back = C(pal.back), mid = C(pal.mid), horn = C(pal.horn), leafC = C(pal.leaf), tmp = new THREE.Color(), H = { head: 1 }, ivory = C(0xb5a684), wingless = this.wingless;
 
     // ── 雕塑主體 ──
     const src = assets.dragon(this.id, hero); this.srcGeo = src;
@@ -56,10 +62,11 @@ export class DragonModel {
 
     // ── 牙、耳、背飾、翼骨 ──
     for (const x of [1, -1]) {
-      if (sc.face !== 'beak' && sc.face !== 'insect') { const n = sc.face === 'soft' || sc.face === 'slender' ? 0 : 7; for (let i = 0; i < n; i++) { const t = i / (n - 1 || 1), z = 3.17 - t * 0.52, w = lerp(0.075, 0.155, Math.min(1, t * 1.6)), l = [0.085, 0.05, 0.06, 0.1, 0.055, 0.05, 0.04][i] * (sc.face === 'raptor' ? 1.25 : sc.face === 'soft' ? 0.6 : 0.95); s.add(new THREE.ConeGeometry(0.017, l, 6), 'head', ivory, M([w * x, 2.785 - l * 0.4, z], [Math.PI, 0, 0.08 * x])); if (i % 2 === 0) s.add(new THREE.ConeGeometry(0.014, l * 0.7, 6), 'jaw', ivory, M([(w - 0.022) * x, 2.735 + l * 0.2, z - 0.035], [0, 0, -0.05 * x])); } }
+      if (sc.face !== 'beak' && sc.face !== 'insect') { const W0 = { slender: 0.84, long: 0.9, heavy: 1.2, raptor: 0.92 }[sc.face] ?? 1, n = 9; for (let i = 0; i < n; i++) { const t = i / (n - 1), z = 3.36 - t * 0.66, w = lerp(0.088, 0.168, Math.pow(t, 0.8)) * W0, l = [0.06, 0.135, 0.06, 0.05, 0.1, 0.055, 0.045, 0.04, 0.035][i] * (sc.face === 'slender' ? 0.7 : 1), l2 = [0.1, 0.045, 0.085, 0.045, 0.06, 0.04, 0.035, 0.03, 0.03][i] * (sc.face === 'slender' ? 0.7 : 1);
+        s.add(new THREE.ConeGeometry(0.012 + l * 0.085, l, 7), 'head', ivory, M([w * x, 2.795 + t * 0.03 - l * 0.4, z], [Math.PI - 0.12, 0, 0.1 * x])); s.add(new THREE.ConeGeometry(0.011 + l2 * 0.085, l2, 7), 'jaw', ivory, M([(w - 0.018) * x, 2.672 + t * 0.03 + l2 * 0.36, z - 0.045], [-0.1, 0, -0.08 * x])); } }
       const ears = { fin: [3, 0.6, 0.25], big: [3, 0.92, 0.46], plume: [0], soft: [0], antenna: [0], none: [0] }[F.ear];
       for (let k = 0; k < ears[0]; k++) s.add(leaf(ears[1] - k * 0.13, ears[2], 0.25), 'head', (v) => tmp.copy(mid).lerp(back, 0.4).lerp(leafC, clamp((Math.abs(v.x) - 0.3) * 1.9)), M([0.25 * x, 2.95 - k * 0.1, 2.12], [-1.2 - k * 0.16, 0, (-1.0 - k * 0.28) * x]));
-      if (F.ear === 'soft') for (const [w, l, c] of [[0.3, 0.52, mid], [0.19, 0.44, C(0xc89a88)]]) s.add(leaf(l, w, -0.35), 'head', c, M([0.24 * x, 3.0, 2.16 + (w < 0.2 ? 0.015 : 0)], [-0.75, 0.3 * x, -1.15 * x]));
+      if (F.ear === 'soft') for (const [w, l, c] of [[0.3, 0.52, mid], [0.19, 0.44, C(0x5c4238)]]) s.add(leaf(l, w, -0.35), 'head', c, M([0.24 * x, 3.0, 2.16 + (w < 0.2 ? 0.015 : 0)], [-0.75, 0.3 * x, -1.15 * x]));
       if (F.ear === 'antenna') s.loft([{ p: [0.09 * x, 3.08, 2.62], rx: 0.02, w: H }, { p: [0.2 * x, 3.46, 2.95], rx: 0.015, w: H }, { p: [0.42 * x, 3.62, 3.4], rx: 0.011, w: H }, { p: [0.6 * x, 3.5, 3.8], rx: 0.022, w: H }], { radial: 7, color: () => tmp.copy(horn) });
       if (F.whisker) s.loft([{ p: [0.13 * x, 2.86, 3.18], rx: 0.022, w: H }, { p: [0.42 * x, 2.8, 3.36], rx: 0.016, w: H }, { p: [0.72 * x, 2.98, 3.1], rx: 0.011, w: { head: 0.7, neck3: 0.3 } }, { p: [0.95 * x, 2.8, 2.5], rx: 0.007, w: { head: 0.4, neck2: 0.6 } }, { p: [1.05 * x, 2.7, 1.95], rx: 0.003, w: { neck2: 1 } }], { radial: 6, color: () => tmp.copy(leafC) });
     }
@@ -69,7 +76,7 @@ export class DragonModel {
       const wb = (a, t) => tmp.copy(back).lerp(mid, 0.25 + t * 0.4), R = [0, 0, 1], w = (o) => o;
       s.loft([{ p: [0.62 * x, 2.06, 0.75], rx: 0.13, ry: 0.12, w: { ['w1' + S]: 1 } }, { p: [1.0 * x, 2.13, 0.63], rx: 0.135, ry: 0.115, w: { ['w1' + S]: 1 } }, { p: [1.45 * x, 2.18, 0.44], rx: 0.088, w: { ['w1' + S]: 1 } }, { p: [1.7 * x, 2.21, 0.34], rx: 0.098, w: { ['w1' + S]: 0.5, ['w2' + S]: 0.5 } }, { p: [2.0 * x, 2.225, 0.49], rx: 0.1, ry: 0.085, w: { ['w2' + S]: 1 } }, { p: [2.6 * x, 2.24, 0.78], rx: 0.066, w: { ['w2' + S]: 1 } }, { p: [3.08 * x, 2.245, 1.02], rx: 0.075, w: { ['w2' + S]: 0.45, ['w3' + S]: 0.55 } }, { p: [3.3 * x, 2.24, 1.13], rx: 0.045, w: { ['w3' + S]: 1 } }], { radial: hero ? 14 : 8, sub: hero ? 4 : 2, color: wb, ref: R });
       if (this.sp.wing !== 'feather') {
-        for (const [dx, dz, ry] of [[0.02, 0.1, 0], [0.12, 0.06, 0.6]]) s.loft([{ p: [(3.18 + dx) * x, 2.27, 1.1 + dz], rx: 0.036, w: { ['w3' + S]: 1 } }, { p: [(3.24 + dx * 2) * x, 2.33, 1.28 + dz], rx: 0.026, w: { ['w3' + S]: 1 } }, { p: [(3.28 + dx * 2.6) * x, 2.24, 1.42 + dz], rx: 0.004, w: { ['w3' + S]: 1 } }], { radial: 7, color: () => tmp.copy(horn) });
+        for (const [dx, dz, ry] of [[0.02, 0.1, 0], [0.12, 0.06, 0.6]]) s.loft([{ p: [(3.13 + dx) * x, 2.25, 1.0 + dz * 0.4], rx: 0.046, w: { ['w3' + S]: 1 } }, { p: [(3.2 + dx * 1.4) * x, 2.29, 1.16 + dz * 0.6], rx: 0.03, w: { ['w3' + S]: 1 } }, { p: [(3.22 + dx * 1.8) * x, 2.2, 1.27 + dz * 0.6], rx: 0.004, w: { ['w3' + S]: 1 } }], { radial: 7, color: () => tmp.copy(horn) });
         TIPS.forEach((t, i) => s.loft([{ p: [3.15 * x, 2.24, 1.05], rx: 0.052, w: { [`f${i}a${S}`]: 1 } }, { p: [lerp(3.15, t[0], 0.25) * x, 2.262, lerp(1.05, t[2], 0.23)], rx: 0.033, w: { [`f${i}a${S}`]: 1 } }, { p: [lerp(3.15, t[0], 0.5) * x, 2.262, lerp(1.05, t[2], 0.46)], rx: 0.04, w: { [`f${i}a${S}`]: 0.5, [`f${i}b${S}`]: 0.5 } }, { p: [lerp(3.15, t[0], 0.56) * x, 2.25, lerp(1.05, t[2], 0.54)], rx: 0.026, w: { [`f${i}b${S}`]: 1 } }, { p: [t[0] * x, t[1], t[2]], rx: 0.008, w: { [`f${i}b${S}`]: 1 } }], { radial: 7, color: wb, ref: R }));
       }
     }
@@ -83,21 +90,21 @@ export class DragonModel {
     this.#fur(attach, bodyGeo, hero, rng);
 
     // ── 眼睛 ──
-    this.lids = []; const tex = eyeTexture(pal.eye), W = sc.face === 'slender' || sc.face === 'long' ? 0.86 : sc.face === 'heavy' ? 1.12 : 1;
-    const eyeM = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.1, envMapIntensity: 1.6 }), lidM = new THREE.MeshStandardMaterial({ color: back.clone().lerp(mid, 0.45), roughness: 0.55, side: THREE.DoubleSide, normalMap: assets.tex.hide_n, normalScale: new THREE.Vector2(0.6, 0.6) });
+    this.lids = []; const tex = eyeTexture(pal.eye), W = { slender: 0.84, long: 0.9, heavy: 1.2, raptor: 0.92 }[sc.face] ?? 1;
+    const eyeM = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.32, envMapIntensity: 1.2 }), lidM = new THREE.MeshStandardMaterial({ color: C(pal.mark).lerp(back, 0.5), roughness: 0.6, side: THREE.DoubleSide, normalMap: assets.tex.hide_n, normalScale: new THREE.Vector2(0.6, 0.6) });
     for (const x of [1, -1]) {
-      const g = new THREE.Group(); g.position.copy(at('head', 0.262 * W * x, 2.978, 2.522)); g.rotation.set(-0.04, 0.95 * x, 0); g.scale.setScalar(K.head * K.eye * 0.8);
-      const e = new THREE.Mesh(new THREE.SphereGeometry(0.128, 28, 20), eyeM); e.rotation.y = -Math.PI / 2; const lid = new THREE.Mesh(new THREE.SphereGeometry(0.138, 22, 12, 0, Math.PI * 2, 0, Math.PI / 2), lidM); g.add(e, lid); this.lids.push(lid); this.b.head.add(g);
+      const g = new THREE.Group(); g.position.copy(at('head', 0.188 * W * x, 3.0, 2.6)); g.rotation.set(0, 1.12 * x, -0.16 * x); g.scale.setScalar(K.head * K.eye);
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.066, 24, 18), eyeM); e.rotation.y = -Math.PI / 2; const lid = new THREE.Mesh(new THREE.SphereGeometry(0.071, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidM); g.add(e, lid); this.lids.push(lid); this.b.head.add(g);
     }
     this.#tailTip(F.tail, at, pal);
     if (this.id === 'halo') {
       this.halo = new THREE.Group(); this.halo.position.copy(at('neck1', 0, 2.75, 0.95)); const hm = (geo) => this.halo.add(new THREE.Mesh(geo, this.glowMat)); hm(new THREE.TorusGeometry(0.92, 0.03, 8, 72)); hm(new THREE.TorusGeometry(0.74, 0.013, 6, 60));
       for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, L = i % 4 ? 0.16 : 0.42, o = new THREE.Mesh(new THREE.ConeGeometry(0.036, L, 4), this.glowMat); o.position.set(Math.cos(a) * (0.94 + L / 2), Math.sin(a) * (0.94 + L / 2), 0); o.rotation.z = a - Math.PI / 2; this.halo.add(o); } this.b.neck1.add(this.halo);
     }
-    if (hero) { this.#saddle(); this.saddle.scale.set(K.girth, K.girth, 1); this.saddle.position.y = 1.6 + (K.legs - 1) + 0.02 - s.rest.spine.y; }
+    if (hero) this.#saddle(attach);
     this.mouth = new THREE.Object3D(); this.mouth.position.copy(at('head', 0, 2.76, 3.41)); this.b.head.add(this.mouth);
     this.wingTips = ['L', 'R'].map((S) => { const o = new THREE.Object3D(), q = S === 'L' ? 1 : -1; if (wingless) { o.position.set(0.3 * q, 0, -0.3); this.b.tail6.add(o); } else { o.position.copy(at('f0b' + S, 6.38 * q, 2.1, 0.34)); this.b['f0b' + S].add(o); } return o; });
-    this.seat = new THREE.Object3D(); this.seat.position.copy(at('spine', SEAT.x, SEAT.y, SEAT.z)); this.b.spine.add(this.seat);
+    this.seat = new THREE.Object3D(); this.seat.position.set(0, this.seatY ?? SEAT.y, 0.08).sub(s.rest.spine); this.b.spine.add(this.seat);
   }
 
   #maskDefaults(g) { const n = g.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) a.set([1, 0.35, 0, 0.5], i * 4); g.setAttribute('aMask', new THREE.BufferAttribute(a, 4)); }
@@ -167,7 +174,7 @@ export class DragonModel {
   /** 毛束／絨羽：依雕塑的毛髮遮罩種在體表，繼承該點的蒙皮權重 */
   #fur(attach, g, hero, rng) {
     const kind = this.sp.sculpt.back, cfg = { fur: [hero ? 9000 : 900, 0.24, 0.11, 0.3], feather: [hero ? 4600 : 480, 0.19, 0.1, 0.2], mane: [hero ? 2100 : 300, 0.5, 0.12, 0.55] }[kind]; if (!cfg) return;
-    const m = g.attributes.aMask, P = g.attributes.position, N = g.attributes.normal, CC = g.attributes.color, JI = g.attributes.skinIndex, JW = g.attributes.skinWeight, pool = []; for (let i = 0; i < P.count; i++) if (m.getZ(i) > 0.35) pool.push(i); if (!pool.length) return;
+    const m = g.attributes.aMask, P = g.attributes.position, N = g.attributes.normal, CC = g.attributes.color, JI = g.attributes.skinIndex, JW = g.attributes.skinWeight, pool = []; const ey = this.lidAt ??= makeWarp(this.sp.shape)(new THREE.Vector3(0.21, 3.0, 2.62)), q = this.sp.shape.head; for (let i = 0; i < P.count; i++) if (m.getZ(i) > 0.35 && Math.hypot(Math.abs(P.getX(i)) - ey.x, P.getY(i) - ey.y, (P.getZ(i) - ey.z) * 0.6) > 0.17 * q && !(P.getZ(i) > -0.62 && P.getZ(i) < 0.95 && Math.abs(P.getX(i)) < 0.5 * this.sp.shape.girth && P.getY(i) > 1.6 + (this.sp.shape.legs - 1))) pool.push(i); // 鞍座範圍不長毛，避免穿過騎士 if (!pool.length) return;
     const [n0, L, Wd, lift] = cfg, lite = hero && assets.lowOnly, n = Math.round(n0 * (lite ? 0.3 : 1)), sm = (hero ? (lite ? 1.6 : 1) : 2.1), pos = [], nor = [], uv = [], col = [], si = [], sw = [], idx = [], p = new THREE.Vector3(), nn = new THREE.Vector3(), d = new THREE.Vector3(), sd = new THREE.Vector3(), c = new THREE.Color(), leafC = C(this.pal.leaf);
     for (let q = 0; q < n; q++) { const i = pool[Math.floor(rng() * pool.length)]; p.fromBufferAttribute(P, i); nn.fromBufferAttribute(N, i); const head = p.y > 2.6 * this.sp.shape.legs + (this.sp.shape.neck - 1) && p.z > 1.9 ? 0.55 : 1; d.set((rng() - 0.5) * 0.5, kind === 'mane' ? -0.1 : -0.55, -1); d.addScaledVector(nn, -d.dot(nn)).normalize().addScaledVector(nn, lift * (0.7 + rng() * 0.6)).normalize(); sd.crossVectors(d, nn).normalize(); const len = L * (0.7 + rng() * 0.6) * sm * head, w = Wd * (0.8 + rng() * 0.5) * sm * head * 0.5, k = pos.length / 3; c.setRGB(CC.getX(i), CC.getY(i), CC.getZ(i)).multiplyScalar(1.3 / (0.45 + 0.55 * m.getX(i))); if (kind === 'mane') c.lerp(leafC, 0.8); const v = 0.92 + rng() * 0.16;
       for (let j = 0; j < 3; j++) { const t = j / 2; for (const e of [-1, 1]) { pos.push(p.x + d.x * len * t + sd.x * w * e + nn.x * 0.004, p.y + d.y * len * t + sd.y * w * e + nn.y * 0.004 - t * t * len * 0.12, p.z + d.z * len * t + sd.z * w * e + nn.z * 0.004); nor.push(nn.x, nn.y, nn.z); uv.push((e + 1) / 2, t); const s = v * lerp(0.74, 1.1, t); col.push(c.r * s, c.g * s, c.b * s); for (let a = 0; a < 4; a++) { si.push(JI.getComponent(i, a)); sw.push(JW.getComponent(i, a)); } } } idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2, k + 2, k + 3, k + 4, k + 3, k + 5, k + 4); }
@@ -193,20 +200,24 @@ export class DragonModel {
     this.b.tail7.add(this.fan);
   }
 
-  #saddle() {
-    const g = new THREE.Group(), T = assets.tex, lea = new THREE.MeshStandardMaterial({ color: 0x5a3420, roughness: 0.62, map: T.hide, normalMap: T.hide_n }), cloth = new THREE.MeshStandardMaterial({ color: 0x3a4a5c, roughness: 0.95, side: THREE.DoubleSide, map: T.cloth_4, normalMap: T.cloth_n_4 }), gold = new THREE.MeshStandardMaterial({ color: 0xe6b450, metalness: 0.9, roughness: 0.3 });
-    const add = (geo, m, p, r = [0, 0, 0], sc = [1, 1, 1]) => { const o = new THREE.Mesh(geo, m); o.position.set(...p); o.rotation.set(...r); o.scale.set(...sc); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
-    // 鞍毯：貼合背部的半圓筒
-    add(new THREE.CylinderGeometry(0.665, 0.655, 0.86, 26, 1, true, -1.25, 2.5), cloth, [0, -0.02, 0.2], [Math.PI / 2, Math.PI, 0], [1, 1, 1.05]);
-    add(new THREE.TorusGeometry(0.672, 0.02, 6, 30, 2.5), gold, [0, -0.02, 0.62], [0, 0, Math.PI / 2 - 1.25], [1, 1.05, 1]);
-    add(new THREE.TorusGeometry(0.662, 0.02, 6, 30, 2.5), gold, [0, -0.02, -0.22], [0, 0, Math.PI / 2 - 1.25], [1, 1.05, 1]);
-    add(new THREE.SphereGeometry(0.3, 18, 12), lea, [0, 0.68, 0.18], [0, 0, 0], [0.85, 0.3, 1.2]);
-    add(new THREE.CapsuleGeometry(0.07, 0.26, 4, 10), lea, [0, 0.8, -0.16], [0, 0, Math.PI / 2]);
-    add(new THREE.CapsuleGeometry(0.045, 0.16, 4, 10), lea, [0, 0.84, 0.52], [0, 0, Math.PI / 2]);
-    add(new THREE.TorusGeometry(0.665, 0.035, 8, 36), lea, [0, -0.03, 0.42], [0, 0, 0], [0.97, 1.02, 1]);
-    for (const x of [1, -1]) add(new THREE.CapsuleGeometry(0.12, 0.2, 6, 12), lea, [0.62 * x, 0.12, -0.34], [Math.PI / 2, 0, 0], [0.75, 1, 1.2]);
-    this.saddle = g; g.visible = false;
-    this.b.spine.add(g);
+  /** 鞍具依各龍種的背部輪廓取樣貼合，鞍毯與龍身共用蒙皮，不會陷入或飄起 */
+  #saddle(attach) {
+    const T = assets.tex, g = new THREE.Group(), P = this.srcGeo.attributes.position, JI = this.srcGeo.attributes.skinIndex, JW = this.srcGeo.attributes.skinWeight, K = this.sp.shape, z0 = -0.34, z1 = 0.6, cy = 1.58 + (K.legs - 1);
+    const lea = new THREE.MeshStandardMaterial({ color: 0x3c2416, roughness: 0.66, map: T.hide, normalMap: T.hide_n }), cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, map: T.cloth_4, normalMap: T.cloth_n_4 }), iron = new THREE.MeshStandardMaterial({ color: 0x5c564c, metalness: 0.85, roughness: 0.42 });
+    // 以角度 × 前後切片記錄最大半徑（只看軀幹，排除四肢與翼根）
+    const NA = 25, NZ = 13, R = Array.from({ length: NZ }, () => new Float32Array(NA)), near = Array.from({ length: NZ }, () => new Int32Array(NA).fill(-1)), A0 = 1.5;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (z < z0 - 0.08 || z > z1 + 0.08 || y < cy - 0.1 || Math.abs(x) > 0.66 * K.girth) continue; const a = Math.atan2(x, y - cy), r = Math.hypot(x, y - cy); if (Math.abs(a) > A0 + 0.1) continue; const ia = Math.round(((a + A0) / (2 * A0)) * (NA - 1)), iz = Math.round(((z - z0) / (z1 - z0)) * (NZ - 1)); for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) { const p = iz + u, q = ia + v; if (p >= 0 && p < NZ && q >= 0 && q < NA && r > R[p][q]) { R[p][q] = r; near[p][q] = i; } } }
+    for (let u = 0; u < NZ; u++) for (let v = 0; v < NA; v++) if (!R[u][v]) { R[u][v] = R[u][NA - 1 - v] || 0.5 * K.girth; near[u][v] = near[u][NA - 1 - v] >= 0 ? near[u][NA - 1 - v] : near[6][12]; }
+    const strip = (u0, u1, off, a0, a1, col, trim) => { const pos = [], uv = [], cc = [], si = [], sw = [], idx = [], N = 28, M2 = 12, c = new THREE.Color(col), e = new THREE.Color(trim); for (let i = 0; i <= M2; i++) for (let j = 0; j <= N; j++) { const u = lerp(u0, u1, i / M2) * (NZ - 1), a = lerp(a0, a1, j / N), v = ((a + A0) / (2 * A0)) * (NA - 1), iu = Math.min(NZ - 2, Math.floor(u)), iv = clamp(Math.floor(v), 0, NA - 2), fu = u - iu, fv = v - iv, r = lerp(lerp(R[iu][iv], R[iu][iv + 1], fv), lerp(R[iu + 1][iv], R[iu + 1][iv + 1], fv), fu) + off, n = near[Math.round(u)][Math.round(clamp(v, 0, NA - 1))]; pos.push(Math.sin(a) * r, cy + Math.cos(a) * r, z0 + (u / (NZ - 1)) * (z1 - z0)); uv.push(j / N * 4, i / M2 * 2); const edge = i === 0 || i === M2 || j < 2 || j > N - 2 ? e : c; cc.push(edge.r, edge.g, edge.b); for (let k = 0; k < 4; k++) { si.push(JI.getComponent(n, k)); sw.push(JW.getComponent(n, k)); } } for (let i = 0; i < M2; i++) for (let j = 0; j < N; j++) { const p = i * (N + 1) + j; idx.push(p, p + N + 1, p + 1, p + 1, p + N + 1, p + N + 2); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3)); o.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); o.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); o.setIndex(idx); o.computeVertexNormals(); return o; };
+    const lea2 = lea.clone(); lea2.vertexColors = true; lea2.color.set(0xffffff); lea2.side = THREE.DoubleSide;
+    this.tack = [attach(strip(0, 1, 0.03, -1.05, 1.05, 0x1e2a36, 0x7a5a2a), cloth), attach(strip(0.72, 0.84, 0.045, -1.48, 1.48, 0x3c2416, 0x2a180e), lea2), attach(strip(0.16, 0.27, 0.045, -1.48, 1.48, 0x3c2416, 0x2a180e), lea2)];
+    // 座墊、前橋、後橋與踏板；高度取背脊實際高度
+    let top = 0; for (let u = 3; u <= 9; u++) top = Math.max(top, cy + R[u][12]); this.seatY = top + 0.2;
+    const add = (geo, m, p, r = [0, 0, 0], sc = [1, 1, 1]) => { const o = new THREE.Mesh(geo, m); o.position.set(...p); o.rotation.set(...r); o.scale.set(...sc); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, y = top + 0.03;
+    const pad = new THREE.SphereGeometry(0.3, 26, 16), pp = pad.attributes.position; for (let i = 0; i < pp.count; i++) { const z = pp.getZ(i) / 0.3; pp.setY(i, pp.getY(i) * 0.5 + z * z * 0.13); } pad.computeVertexNormals(); add(pad, lea, [0, y + 0.04, 0.12], [0, 0, 0], [0.72, 1, 1.45]);
+    add(new THREE.CapsuleGeometry(0.05, 0.2, 6, 14), lea, [0, y + 0.17, 0.5], [0, 0, Math.PI / 2]); add(new THREE.CapsuleGeometry(0.06, 0.24, 6, 14), lea, [0, y + 0.15, -0.27], [0.2, 0, Math.PI / 2]);
+    for (const x of [1, -1]) add(new THREE.SphereGeometry(0.17, 18, 12), lea, [0.27 * x, y - 0.04, 0.28], [0.1, 0, -0.75 * x], [1, 0.3, 1.25]);
+    g.position.copy(this.sb.rest.spine).negate(); this.b.spine.add(g); this.saddle = { get visible() { return g.visible; }, set visible(v) { g.visible = v; for (const m of this.t) m.visible = v; }, t: this.tack, position: g.position, scale: g.scale }; this.saddle.visible = false;
   }
 
   dispose() { this.root.removeFromParent(); this.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
@@ -218,7 +229,7 @@ export class DragonModel {
     this.t += dt;
     const P = this.pose, t = this.t, fly = a.fly ?? 0, sp = a.speed ?? 0;
     P.clear();
-    this.fold = damp(this.fold, fly > 0.5 ? 0 : 1 - (a.alert ?? 0) * 0.45, 5, dt);
+    this.fold = damp(this.fold, fly > 0.5 ? 0 : 1 - Math.max((a.alert ?? 0) * 0.4, a.spread ?? 0), a.spread ? 9 : 5, dt);
     const F = this.fold;
     const breath = Math.sin(t * 1.7);
     const turn = a.turn ?? 0;
@@ -227,20 +238,20 @@ export class DragonModel {
     this.lookPitch = damp(this.lookPitch, clamp(a.lookPitch ?? 0, -0.8, 0.8), 5, dt);
 
     // ---- 拍翼 ----
-    const power = a.flap ?? 0;
-    this.flapPhase += dt * (this.insect ? 42 : lerp(2.0, 9.5, power)) * (fly > 0.5 ? 1 : 0.3);
-    const ph = this.flapPhase, amp = fly * (this.insect ? 0.42 : lerp(0.07, 0.72, smooth(0, 0.6, power)));
+    const power = a.flap ?? 0, wf = Math.max(fly, (a.spread ?? 0) * 0.75);
+    this.flapPhase += dt * (this.insect ? 42 : lerp(2.0, 9.5, power)) * (wf > 0.5 ? 1 : 0.3);
+    const ph = this.flapPhase, amp = wf * (this.insect ? 0.42 : lerp(0.07, 0.72, smooth(0, 0.6, power)));
     const beat = Math.sin(ph) + 0.18 * Math.sin(2 * ph), lag = Math.sin(ph - 0.75), lag2 = Math.sin(ph - 1.35);
     this.downbeat = Math.cos(ph) < 0 && power > 0.2 ? power : 0;
     const dive = clamp(-(a.climb ?? 0)) * fly * smooth(28, 55, sp);
     for (const [S, x] of [['L', 1], ['R', -1]]) {
       const bank = turn * x * 0.1;
-      const up = beat * amp + fly * 0.1 + bank;
+      const up = beat * amp + fly * 0.1 + (a.spread ?? 0) * 0.32 + bank;
       const sweep = dive * 0.75;
-      P.set('w1' + S, 0.05 * fly - lag * amp * 0.25, (F * 1.25 + sweep * 0.8) * x, (lerp(up, 0.3 + breath * 0.012, F)) * x);
-      P.set('w2' + S, 0, (-F * 2.32 - sweep * 1.25) * x, lerp(lag * amp * 0.55 - fly * 0.06, -0.1, F) * x);
-      P.set('w3' + S, 0, (F * 1.62 + sweep * 0.75) * x, lerp(lag2 * amp * 0.5 - fly * 0.05, 0.05, F) * x);
-      const fanIn = [0.86, 0.4, -0.08];
+      P.set('w1' + S, 0.05 * fly - lag * amp * 0.25, (F * 1.06 + sweep * 0.8) * x, (lerp(up, (this.wyvern ? 0.9 : 1.02) + breath * 0.012, F)) * x);
+      P.set('w2' + S, 0, (-F * 1.78 - sweep * 1.25) * x, lerp(lag * amp * 0.55 - fly * 0.06, 0.05, F) * x);
+      P.set('w3' + S, 0, (F * (1.52 - Math.max(0, this.sp.shape.chord - 1) * 0.55) + sweep * 0.75) * x, lerp(lag2 * amp * 0.5 - fly * 0.05, 0.05, F) * x);
+      const fanIn = [0.8, 0.42, 0.02];
       for (let i = 0; i < 3; i++) {
         P.set(`f${i}a${S}`, 0, (F * fanIn[i] + sweep * fanIn[i] * 0.35) * x, (lag2 * amp * 0.28) * x);
         P.set(`f${i}b${S}`, 0, 0, (lerp(lag2 * amp * 0.42 + Math.sin(t * 7 + i * 1.3) * 0.022 * smooth(10, 40, sp) * fly, -0.08, F)) * x);
@@ -249,12 +260,12 @@ export class DragonModel {
 
     // ---- 頸、頭 ----
     const ly = this.lookYaw, lp = this.lookPitch, crouch = a.crouch ?? 0;
-    const nb = fly * 0.36 + crouch * 0.42;
+    const nb = fly * 0.36 + (1 - fly) * 0.3 + crouch * 0.38;
     P.set('neck1', nb + breath * 0.012 - lp * 0.15, ly * 0.22 + turn * fly * 0.12, 0);
     P.set('neck2', nb * 0.55 - lp * 0.15, ly * 0.26 + turn * fly * 0.12, 0);
     P.set('neck3', -nb * 0.5 - lp * 0.2, ly * 0.26, 0);
     P.set('head', -nb * 1.15 - lp * 0.5 + beat * amp * 0.08, ly * 0.3, (a.tilt ?? 0) - turn * fly * 0.12);
-    P.set('jaw', this.jaw * 0.62);
+    P.set('jaw', this.jaw * 0.62 - 0.05 + breath * 0.02);
     if (a.sleep) { P.set('neck1', 0.9, 0.5); P.set('neck2', 0.5, 0.5); P.set('neck3', -0.3, 0.3); P.set('head', -0.55, 0.2); }
 
     // ---- 尾 ----
@@ -287,7 +298,7 @@ export class DragonModel {
     this.blinkT -= dt;
     if (this.blinkT < -0.16) this.blinkT = 1.8 + Math.random() * 3.5;
     const bl = a.sleep ? 1 : this.blinkT < 0 ? 1 : (a.squint ?? 0.12);
-    for (const l of this.lids) l.rotation.x = damp(l.rotation.x, lerp(-0.62, 1.1, bl), 30, dt);
+    for (const l of this.lids) l.rotation.x = damp(l.rotation.x, lerp(-0.42, 1.2, bl), 30, dt);
     this.glowMat.emissiveIntensity = damp(this.glowMat.emissiveIntensity, (a.glow ?? 0.7) * 0.6 * (1 + 0.15 * Math.sin(t * 3)), 8, dt);
   }
 }

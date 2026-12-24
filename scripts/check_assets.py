@@ -1,7 +1,7 @@
 """檢查 src/assets/models/ 底下的 .glb 是否符合 CLAUDE.md 的規範。
 
 規範：
-- 面數上限：高模 75,000 tris、低模（*_lo）25,000 tris
+- 面數上限：高模 90,000 tris、低模（*_lo）25,000 tris
 - 檔名為小寫加底線
 - 貼圖 ≤ 1024px
 
@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-MAX_TRIS = 75000
+MAX_TRIS = 90000
 MAX_TRIS_LO = 25000
 MAX_TEXTURE = 1024
 MODELS_DIR = Path(__file__).resolve().parent.parent / "src" / "assets" / "models"

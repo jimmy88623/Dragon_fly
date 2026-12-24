@@ -233,7 +233,7 @@ export class Structures {
   collide(pos, rad, onlyBig = false) {
     let hit = false;
     for (const c of this.colliders) {
-      if (onlyBig && !c.big && c.r < 3) continue;
+      if (onlyBig && !c.big && c.r < 1.5) continue;
       if (pos.y - rad > c.y1 || pos.y + rad < c.y0) continue;
       const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), R = c.r + rad;
       if (d < R) { const k = R / (d || 0.01); pos.x = c.x + dx * k; pos.z = c.z + dz * k; hit = true; }
@@ -246,6 +246,8 @@ export class Structures {
     return hit;
   }
 
+  /** 點是否在建築／岩柱內（鏡頭用） */
+  inside(p, pad = 0) { for (const c of this.colliders) if (p.y < c.y1 + pad && p.y > c.y0 && Math.hypot(p.x - c.x, p.z - c.z) < c.r * 0.96 + pad) return true; for (const q of this.platforms) { if (p.y > q.y + 0.4 || p.y < q.y - q.cone) continue; const t = Math.max(0, 1 - (q.y - p.y) / q.cone); if (Math.hypot(p.x - q.x, p.z - q.z) < (q.r / 0.86) * Math.pow(Math.min(1, t), 0.9) + pad) return true; } return false; }
   light(b, instant) { b.lit = true; b.beam.visible = true; b.t = instant ? 1 : 0; }
   reset() { for (const b of this.beacons) { b.lit = false; b.beam.visible = false; b.t = 0; } }
 

@@ -18,11 +18,11 @@ export class HUD {
   prompt(key, text) { const s = key + text; if (this.ps === s) return; this.ps = s; $('prompt').classList.toggle('show', !!text); if (text) { $('prompt-key').textContent = key; $('prompt-key').hidden = !key; $('prompt-text').textContent = text; } }
   act(label) { const b = $('btn-act'); b.classList.toggle('ready', !!label); b.textContent = label || '互動'; }
   toast(title, sub = '', ms = 3200) { const t = $('toast'); $('toast-title').textContent = title; $('toast-sub').textContent = sub; t.classList.add('show'); clearTimeout(this.tt); this.tt = setTimeout(() => t.classList.remove('show'), ms); }
+  hideToast() { $('toast').classList.remove('show'); }
   mode(m) { document.body.dataset.mode = m; }
   flight(speed, alt, st) { $('spd').textContent = Math.round(speed * 3.6); $('alt').textContent = Math.max(0, Math.round(alt)); $('stam').style.transform = `scaleX(${st})`; $('stam').classList.toggle('low', st < 0.2); }
   feathers(n, t) { $('fea').textContent = `${n} / ${t}`; }
-  song(state) { const s = $('song'); s.classList.toggle('show', !!state); if (state) { $('song-text').textContent = state.text; $('song-dots').replaceChildren(...Array.from({ length: state.len }, (_, i) => Object.assign(document.createElement('i'), { className: i < state.done ? 'on' : '' }))); } }
-  key(i) { const b = document.querySelector(`#song [data-key="n${i}"]`); b.classList.add('lit'); setTimeout(() => b.classList.remove('lit'), 330); }
+  tame(o) { const e = $('tame'); e.classList.toggle('show', !!o); if (!o) return; const b = Math.max(-1, Math.min(1, o.bal)); $('tame-n').textContent = `馴服${o.name}`; $('tame-tip').textContent = o.tip; $('tame-m').style.left = `${50 + b * 50}%`; $('tame-bar').classList.toggle('bad', Math.abs(b) > 0.45); $('tame-p').style.transform = `scaleX(${Math.min(1, o.prog)})`; $('tame-g').classList.toggle('on', o.warn); $('tame-g').textContent = o.grip ? '抓穩了' : '抓緊！'; $('tame-g').classList.toggle('ok', o.grip); $('btn-jump').classList.toggle('alert', o.warn); }
   /** 目標指示：在畫面內標示位置，畫面外貼齊邊緣 */
   markers(list, cam, from) {
     const box = $('marks'), W = innerWidth, H = innerHeight;

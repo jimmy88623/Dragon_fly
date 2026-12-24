@@ -31,8 +31,7 @@ export class GameAudio {
   flap(p) { this.whoosh(0.16 + p * 0.22, 130, 420, 0.32); }
   pick(n = 0) { [0, 4, 7, 12].forEach((s, i) => this.tone(660 * Math.pow(2, (s + n) / 12), { t: i * 0.06, dur: 0.6, vol: 0.09, type: 'triangle' })); }
   ring(i) { const s = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21][i % 10]; this.tone(523 * Math.pow(2, s / 12), { dur: 1.2, vol: 0.16, type: 'triangle' }); this.tone(1046 * Math.pow(2, s / 12), { dur: 0.9, vol: 0.07 }); this.whoosh(0.12, 600, 2400, 0.4); }
-  note(i, who) { const f = [392, 523.25, 659.25][i]; if (who === 'dragon') { this.tone(f / 2, { dur: 0.7, vol: 0.17, type: 'triangle', a: 0.05, slide: 1.02 }); this.tone(f, { dur: 0.6, vol: 0.05, a: 0.06 }); } else { this.tone(f, { dur: 0.7, vol: 0.14, a: 0.03 }); this.tone(f * 2, { dur: 0.4, vol: 0.03, a: 0.03 }); } }
-  bad() { this.tone(196, { dur: 0.5, vol: 0.12, type: 'triangle', slide: 0.75 }); }
+  whistle() { this.tone(1150, { dur: 0.16, vol: 0.09, slide: 1.35 }); this.tone(1500, { t: 0.2, dur: 0.34, vol: 0.09, slide: 0.72 }); }
   chirp() { this.tone(330, { dur: 0.22, vol: 0.1, type: 'triangle', slide: 1.7 }); this.tone(500, { t: 0.18, dur: 0.3, vol: 0.09, type: 'triangle', slide: 0.8 }); }
   roar() { for (const f of [92, 118, 139]) this.tone(f, { dur: 1.3, vol: 0.13, type: 'sawtooth', a: 0.12, slide: 0.6 }); this.whoosh(0.3, 250, 700, 1.1); }
   fire() { this.whoosh(0.42, 180, 1100, 0.7); this.tone(80, { dur: 0.5, vol: 0.2, slide: 0.5, type: 'triangle' }); }

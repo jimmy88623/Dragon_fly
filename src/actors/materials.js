@@ -11,10 +11,10 @@ export function paintHide(src, pal, sp, rare) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), ny = N.getY(i), ao = A.getX(i), be = A.getY(i), ho = A.getZ(i), ac = A.getW(i), mo = B.getX(i), fu = B.getY(i), cv = B.getZ(i) * 2 - 1, pt = B.getW(i), ax = Math.abs(x);
     c.copy(mid).lerp(back, smooth(-0.35, 0.95, ny + (pt - 0.5) * (kind === 'fur' ? 0.5 : 1.0))); let m = 0;
     if (kind === 'leaf' || kind === 'smooth') m = smooth(0.35, 0.75, Math.sin(z * 4.6 + ax * 2.6 + pt * 2.4)) * 0.6; else if (kind === 'bark' || kind === 'plate') m = smooth(0.52, 0.68, pt) * 0.75; else if (kind === 'shell') m = smooth(0.5, 0.9, Math.sin(z * 7 + ny * 2)) * 0.5; else if (kind === 'dorsal') m = smooth(0.56, 0.62, noise2(z * 2.4 + 40, ax * 3.2 + y * 2.4 + 40, 3)) * 0.7; else if (kind === 'ridge') m = smooth(0.3, 0.9, Math.sin(z * 5.4 + Math.sin(y * 5) * 1.1 + pt * 3)) * 0.65; else m = smooth(0.35, 0.95, pt) * (kind === 'fur' ? 0.22 : 0.4);
-    c.lerp(mark, m * smooth(-0.45, 0.25, ny)); c.lerp(belly, clamp(be) * 0.92);
+    c.lerp(mark, m * smooth(-0.45, 0.25, ny)); c.lerp(belly, clamp(be) * 0.82);
     c.lerp(mark, smooth(0.75, 0.1, y) * 0.55 * (1 - be)); if (z > 2.3) c.lerp(mark, smooth(2.85, 3.35, z) * 0.35);
     const v = (0.86 + (noise2(x * 9 + 50, z * 9 + y * 7 + 50, 5) - 0.5) * (kind === 'fur' ? 0.1 : 0.3)) * (1 + clamp(cv, -0.8, 0.8) * 0.34); c.multiplyScalar(v);
-    if (ac > 0.01) c.lerp(t.copy(leaf).multiplyScalar(0.8 + 0.4 * pt), Math.min(1, ac)); if (ho > 0.01) c.lerp(t.copy(horn).multiplyScalar(0.62 + 0.55 * smooth(2.9, 3.7, y) + (y < 0.4 ? 0.1 : 0)), Math.min(1, ho)); if (mo > 0.01) c.lerp(mouth, Math.min(1, mo));
+    if (ac > 0.01) c.lerp(t.copy(leaf).multiplyScalar(0.8 + 0.4 * pt), Math.min(1, ac)); if (ho > 0.01) c.lerp(t.copy(horn).multiplyScalar(0.62 + 0.55 * smooth(2.9, 3.7, y) * 0.3 + (y < 0.4 ? 0.1 : 0) + 0.25 * smooth(0.3, 0.8, pt)), Math.min(1, ho)); if (mo > 0.01) c.lerp(mouth, Math.min(1, mo));
     c.multiplyScalar(0.34 + 0.66 * ao); if (fu > 0.3 && kind !== 'mane') c.multiplyScalar(0.8); col.set([c.r, c.g, c.b], i * 3);
     const face = smooth(2.5, 2.75, y - (sp.shape.neck - 1) * 1.05) * smooth(1.9, 2.3, z); mk.set([ao, Math.max(ho, face * 0.35), fu, clamp(be + face * 0.6)], i * 4);
   }
@@ -24,7 +24,7 @@ export function paintHide(src, pal, sp, rare) {
 /** 龍皮：靜止姿勢座標的三平面鱗片／皮革法線，隨骨架轉動不會滑動 */
 export function hideMaterial(sp, hero) {
   const smoothSkin = { shell: 1, dorsal: 1 }[sp.sculpt.back] ? 1 : 0, soft = sp.sculpt.back === 'fur' ? 1 : 0;
-  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, clearcoat: smoothSkin ? 0.35 : 0, clearcoatRoughness: 0.38, envMapIntensity: 0.65 });
+  const m = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, clearcoat: smoothSkin ? 0.12 : 0, clearcoatRoughness: 0.6, envMapIntensity: 1.15 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { tS: { value: assets.tex.scales }, tSn: { value: assets.tex.scales_n }, tH: { value: assets.tex.hide }, tHn: { value: assets.tex.hide_n }, uK: { value: new THREE.Vector3(smoothSkin, soft, hero ? 1 : 0.55) }, uSunV: U.uSun, uNightV: U.uNight });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMask; varying vec4 vM; varying vec3 vRP, vRN; varying mat3 vB;')
@@ -40,11 +40,11 @@ export function hideMaterial(sp, hero) {
         float fine = clamp(vM.w + uK.y, 0.0, 1.0);                       // 臉與腹部改用細皮紋
         vec3 dS = triN(tSn, vRP, rn, w, 0.95, r1), dF = triN(tSn, vRP, rn, w, 2.3, r3), dH = triN(tHn, vRP, rn, w, 1.9, r2);
         float sc = (1.0-fine)*(1.0-vM.y)*(1.0-uK.x*0.75);
-        gN = normalize(rn + (dS*sc*1.05 + dF*fine*(1.0-vM.y)*0.45*(1.0-uK.y) + dH*0.55)*uK.z);
-        gR = mix(mix(r1, r2, fine*0.7), 0.36, vM.y*0.8); gR = mix(gR, 0.4, uK.x*0.6);
+        gN = normalize(rn + (dS*sc*1.45 + dF*fine*(1.0-vM.y)*0.45*(1.0-uK.y) + dH*0.55)*uK.z);
+        gR = mix(mix(r1, r2, fine*0.7), 0.36, vM.y*0.8); gR = mix(gR, 0.62, uK.x*0.6);
         float cs = triC(tS, vRP, w, 0.95), ch = triC(tH, vRP, w, 1.9);
-        diffuseColor.rgb *= mix(1.0, 0.52 + 0.8*cs, sc) * (0.74 + 0.42*ch);
-        diffuseColor.rgb *= mix(1.0, 0.8 + 0.25*sin(vRP.y*70.0 + vRP.z*36.0), step(0.6, vM.y)*0.5);`)
+        diffuseColor.rgb *= mix(1.0, 0.36 + 1.02*cs, sc) * (0.74 + 0.42*ch);
+        diffuseColor.rgb *= mix(1.0, 0.8 + 0.25*sin(vRP.y*70.0 + vRP.z*36.0), step(0.6, vM.y)*0.22);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(gR*0.75 + 0.27, 0.38, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(vB*gN) * (gl_FrontFacing ? 1.0 : 1.0); nonPerturbedNormal = normalize(vB*normalize(vRN));')
       .replace('#include <clearcoat_normal_fragment_begin>', '#ifdef USE_CLEARCOAT\nvec3 clearcoatNormal = normal;\n#endif')
